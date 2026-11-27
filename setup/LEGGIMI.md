@@ -58,13 +58,34 @@ connessi a Tailscale.
 
 ---
 
+## Su WINDOWS (PC fisso)
+
+Gli script `.sh` sono per Linux/macOS. Su Windows:
+
+1. Installa a mano (una volta sola):
+   - Node.js >= 18: https://nodejs.org
+   - Ollama: https://ollama.com/download/windows  → poi `ollama pull qwen2.5:7b`
+   - Tailscale: https://tailscale.com/download/windows  → accedi (stesso account del portatile)
+2. Nella cartella del progetto:
+   ```powershell
+   npm install
+   npm run crea-db
+   npm run verifica
+   ```
+3. Avvia il server:
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File setup\avvia-server.ps1
+   ```
+   Mostra l'URL Tailscale da usare dal portatile (es. http://100.x.x.x:8787/).
+4. Avvio automatico a ogni accesso a Windows (apri PowerShell come amministratore):
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File setup\installa-persistenza.ps1
+   ```
+   Così il server riparte da solo quando riaccendi il PC, senza doverlo lanciare a mano.
+
 ## Note
 
 - **macOS**: su Mac conviene installare Tailscale dall'App Store (gratuito).
-- **Windows**: gli script sono per Linux/macOS. Su Windows installa a mano
-  Tailscale (https://tailscale.com/download/windows) e Ollama
-  (https://ollama.com/download/windows), poi usa i comandi `npm` dal
-  README principale.
 - **Firewall**: se il portatile non raggiunge il fisso, controlla che la
   porta 8787 non sia bloccata dal firewall del fisso. Con Tailscale di
   solito non serve aprire nulla, perché il traffico passa dentro la VPN.
