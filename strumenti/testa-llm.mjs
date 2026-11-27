@@ -34,9 +34,10 @@ Rispondi ESCLUSIVAMENTE con JSON in questo formato:
 - ROUND(x,2) per gli importi; strftime('%Y', col) per l'anno
 - Ricerche testuali: usa SEMPRE LIKE con jolly e in minuscolo, una parola per volta
   (es. LOWER(descrizione) LIKE '%carta%' AND LOWER(descrizione) LIKE '%a4%'),
-  mai uguaglianza esatta o LIKE senza %
-- Prezzi "IVA inclusa"/"ivato" → colonne prezzo_vendita_ivato, prezzo_acquisto_ivato;
-  "margine" → margine_unitario`;
+  mai uguaglianza esatta o LIKE senza %. Se usi un JOIN con *_fts, qualifica ogni
+  colonna con l'alias (a.descrizione…) per evitare "ambiguous column"
+- Prezzi: "comprare/acquistare" → prezzo_acquisto(_ivato); "vendere/listino" →
+  prezzo_vendita(_ivato); "IVA inclusa/ivato" → colonne *_ivato; "margine" → margine_unitario`;
 
 const SCHEMA_TESTO = schemaPerLlm();
 

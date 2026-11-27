@@ -153,19 +153,25 @@ Rispondi ESCLUSIVAMENTE con JSON:
 
 RICERCHE TESTUALI (nome articolo, cliente, fornitore) — REGOLA IMPORTANTE:
 - Non usare MAI l'uguaglianza esatta o LIKE senza jolly su descrizioni/nomi.
-- Usa SEMPRE LIKE con i jolly % e in minuscolo. Esempio corretto:
+- Modo PREFERITO: LIKE con i jolly % e in minuscolo, una parola chiave per volta.
     WHERE LOWER(descrizione) LIKE '%carta%' AND LOWER(descrizione) LIKE '%a4%'
-  (una parola chiave per volta, ognuna tra %…%, ignorando articoli e preposizioni).
-- In alternativa puoi usare la ricerca full-text:
-    SELECT a.* FROM articoli_fts f JOIN articoli a ON a.id=f.rowid
+  (ignora articoli e preposizioni; è il modo più sicuro, usalo salvo necessità).
+- Se usi la ricerca full-text con JOIN, QUALIFICA SEMPRE ogni colonna con l'alias
+  della tabella (a.descrizione, a.prezzo_vendita_ivato…), altrimenti SQLite dà
+  "ambiguous column". Esempio corretto:
+    SELECT a.descrizione, a.prezzo_vendita_ivato
+    FROM articoli_fts f JOIN articoli a ON a.id = f.rowid
     WHERE articoli_fts MATCH 'carta a4' ORDER BY rank
   (stessa sintassi per fornitori_fts e clienti_fts).
 
-PREZZI:
-- "IVA inclusa" / "ivato" / "al pubblico" / "al lordo" → usa le colonne già pronte
-  prezzo_vendita_ivato e prezzo_acquisto_ivato (NON moltiplicare a mano per l'IVA).
-- "netto" / "imponibile" → prezzo_vendita, prezzo_acquisto.
-- "margine" / "guadagno" per unità → margine_unitario.`;
+PREZZI — distingui SEMPRE acquisto e vendita in base al verbo della domanda:
+- "comprare / acquistare / costo d'acquisto / quanto pago / dal fornitore"
+    → prezzo_acquisto (netto) oppure prezzo_acquisto_ivato (IVA inclusa)
+- "vendere / prezzo di vendita / al cliente / al pubblico / listino"
+    → prezzo_vendita (netto) oppure prezzo_vendita_ivato (IVA inclusa)
+- "IVA inclusa / ivato / al lordo" → colonne *_ivato (NON moltiplicare a mano per l'IVA)
+- "netto / imponibile" → prezzo_vendita, prezzo_acquisto
+- "margine / guadagno" per unità → margine_unitario`;
 
 const SCHEMA_DATI = {
   type: "object",
@@ -253,7 +259,7 @@ const TIPI = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; cha
 
 async function file(req, res) {
   const url = new URL(req.url, "http://localhost");
-  if (url.pathname === "/") { res.writeHead(302, { Location: "/demo/index.html" }); res.end(); return; }
+  if (url.pathname === "/") { res.writeHead(302, { Location: "/demo/app.html" }); res.end(); return; }
   const percorso = path.normalize(path.join(radice, decodeURIComponent(url.pathname)));
   const relativo = path.relative(radice, percorso);
   if (relativo.startsWith("..") || !CARTELLE_PUBBLICHE.includes(relativo.split(path.sep)[0])) {
@@ -319,7 +325,7 @@ http.createServer(async (req, res) => {
         invia(res, 503, { errore: "modello non configurato: installa Ollama o imposta ANTHROPIC_API_KEY" });
       } else if (/rate.?limit|troppe richieste/i.test(String(e.message))) {
         invia(res, 429, { errore: "troppe richieste" });
-      } else if (e.message?.includes("no such table") || e.message?.includes("no such column")) {
+      } else if (/no such table|no such column|ambiguous column|syntax error/i.test(String(e.message))) {
         invia(res, 400, { errore: `SQL non valido: ${e.message}` });
       } else {
         console.error(e);
