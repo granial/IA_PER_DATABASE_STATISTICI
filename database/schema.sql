@@ -214,6 +214,39 @@ CREATE TABLE IF NOT EXISTS righe_fattura (
   -- natura_iva per esenzioni: N1, N2.1, N2.2, N3.*, N4, N5, N6.*, N7
 );
 
+-- ── Preventivi (ciclo attivo — offerte ai clienti) ───────────────────────────
+CREATE TABLE IF NOT EXISTS preventivi (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  numero TEXT UNIQUE NOT NULL,
+  cliente_id INTEGER REFERENCES clienti(id),
+  cliente_nome TEXT,          -- copia del nome al momento del preventivo
+  data TEXT NOT NULL,
+  validita_giorni INTEGER NOT NULL DEFAULT 30,
+  imponibile REAL NOT NULL DEFAULT 0,
+  totale_iva REAL NOT NULL DEFAULT 0,
+  totale REAL NOT NULL DEFAULT 0,
+  stato TEXT NOT NULL DEFAULT 'bozza',   -- bozza | inviato | accettato | rifiutato
+  canale TEXT,                -- es. telegram
+  note TEXT,
+  creato_il TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
+);
+
+CREATE TABLE IF NOT EXISTS righe_preventivo (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  preventivo_id INTEGER NOT NULL REFERENCES preventivi(id),
+  articolo_id INTEGER REFERENCES articoli(id),
+  descrizione TEXT NOT NULL,
+  quantita REAL NOT NULL,
+  prezzo_unitario REAL NOT NULL,   -- netto
+  aliquota_iva REAL NOT NULL DEFAULT 22.0,
+  imponibile REAL NOT NULL,
+  importo_iva REAL NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_preventivi_cliente ON preventivi(cliente_id);
+CREATE INDEX IF NOT EXISTS idx_preventivi_stato   ON preventivi(stato);
+CREATE INDEX IF NOT EXISTS idx_righe_prev_prev    ON righe_preventivo(preventivo_id);
+
 -- ── Note di credito ───────────────────────────────────────────────────────────
 CREATE TABLE IF NOT EXISTS note_credito (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
