@@ -1,5 +1,9 @@
 node_modules/
 .env
 *.log
-# dati d'uso raccolti dal server: contengono domande degli utenti, non vanno nel repository
+# dati d'uso e database: contengono dati reali degli utenti, non vanno nel repository
 server/dati/
+# database SQLite (ovunque si trovi)
+*.db
+*.db-shm
+*.db-wal

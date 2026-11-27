@@ -8,6 +8,7 @@
     "start": "node server.mjs"
   },
   "dependencies": {
-    "@anthropic-ai/sdk": "^1.14.0"
+    "@anthropic-ai/sdk": "^1.14.0",
+    "better-sqlite3": "^9.4.3"
   }
 }
