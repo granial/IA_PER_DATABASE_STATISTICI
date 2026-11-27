@@ -153,9 +153,12 @@ Rispondi ESCLUSIVAMENTE con JSON:
 
 RICERCHE TESTUALI (nome articolo, cliente, fornitore) — REGOLA IMPORTANTE:
 - Non usare MAI l'uguaglianza esatta o LIKE senza jolly su descrizioni/nomi.
-- Modo PREFERITO: LIKE con i jolly % e in minuscolo, una parola chiave per volta.
-    WHERE LOWER(descrizione) LIKE '%carta%' AND LOWER(descrizione) LIKE '%a4%'
-  (ignora articoli e preposizioni; è il modo più sicuro, usalo salvo necessità).
+- Modo PREFERITO: LIKE con i jolly % e in minuscolo, UNA parola chiave per volta
+  unite da AND. Ogni parola va messa tra %…% separatamente. Esempi:
+    "carta a4"   → WHERE LOWER(descrizione) LIKE '%carta%' AND LOWER(descrizione) LIKE '%a4%'
+    "pc desktop" → WHERE LOWER(descrizione) LIKE '%pc%' AND LOWER(descrizione) LIKE '%desktop%'
+  SBAGLIATO: LIKE '%pc desktop' oppure LIKE 'pc desktop' (manca il % finale e non separa
+  le parole). Ignora articoli e preposizioni. È il modo più sicuro, usalo salvo necessità.
 - Se usi la ricerca full-text con JOIN, QUALIFICA SEMPRE ogni colonna con l'alias
   della tabella (a.descrizione, a.prezzo_vendita_ivato…), altrimenti SQLite dà
   "ambiguous column". Esempio corretto:
