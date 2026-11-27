@@ -9,8 +9,8 @@ import { readFile, appendFile, mkdir } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import Anthropic from "@anthropic-ai/sdk";
 import { percorsoDb, schemaPerLlm } from "../database/db.mjs";
+import { chiediLlm } from "../database/llm.mjs";
 
 // better-sqlite3 è opzionale: se non installato, /api/dati risponde 503.
 let Database = null;
@@ -22,7 +22,6 @@ try {
 const qui = path.dirname(fileURLToPath(import.meta.url));
 const radice = path.resolve(qui, "..");
 const PORTA = Number(process.env.PORT || 8787);
-const MODELLO = process.env.AG_MODELLO || "claude-opus-5-5";
 const CARTELLE_PUBBLICHE = ["demo", "widget"];
 const MAX_CORPO = 300_000; // byte
 const DATI = process.env.AG_DATI || path.join(qui, "dati");
@@ -127,12 +126,6 @@ const SCHEMA = {
   },
 };
 
-let client = null;
-function claude() {
-  client ??= new Anthropic();
-  return client;
-}
-
 // ── Database gestionale ──────────────────────────────────────────────────────
 
 let _db = null;
@@ -175,29 +168,17 @@ function sqlSicuro(sql) {
   return !/\b(DROP|DELETE|UPDATE|INSERT|ALTER|CREATE|ATTACH|DETACH|PRAGMA|VACUUM)\b/.test(u);
 }
 
-async function chiediDatiClaude(domanda) {
+async function chiediDatiLlm(domanda) {
   const schema = schemaPerLlm();
-  const risposta = await claude().beta.messages.create({
-    model: MODELLO,
-    max_tokens: 2000,
-    betas: ["server-side-fallback-2026-07-01"],
-    fallbacks: "default",
-    output_config: { effort: "low", format: { type: "json_schema", schema: SCHEMA_DATI } },
-    system: [
-      { type: "text", text: SISTEMA_DATI, cache_control: { type: "ephemeral" } },
-      { type: "text", text: `Schema:\n${schema}`, cache_control: { type: "ephemeral" } },
-    ],
-    messages: [{ role: "user", content: String(domanda).slice(0, 1000) }],
+  const { dati } = await chiediLlm({
+    sistema: `${SISTEMA_DATI}\n\nSchema:\n${schema}`,
+    utente: String(domanda).slice(0, 1000),
+    formatoJson: { sql: "query SQL SELECT o null", spiegazione: "frase breve in italiano" },
   });
-
-  if (risposta.stop_reason === "refusal") {
-    return { sql: null, spiegazione: "Non posso rispondere a questa domanda." };
-  }
-  const testo = risposta.content.filter((b) => b.type === "text").map((b) => b.text).join("");
-  return JSON.parse(testo);
+  return dati ?? { sql: null, spiegazione: "Risposta non valida dal modello." };
 }
 
-async function chiediAClaude(dati) {
+async function chiediAssistenteLlm(dati) {
   const schermata = (dati.schermata || []).slice(0, 500).map((e) => ({
     id: String(e.id), etichetta: String(e.etichetta).slice(0, 80), tipo: e.tipo,
     percorso: (e.percorso || []).slice(0, 5), visibile: !!e.visibile,
@@ -209,29 +190,27 @@ async function chiediAClaude(dati) {
     conoscenze: dati.conoscenze || [],
   };
 
-  const risposta = await claude().beta.messages.create({
-    model: MODELLO,
-    max_tokens: 16000,
-    betas: ["server-side-fallback-2026-07-01"],
-    fallbacks: "default",
-    output_config: { effort: "low", format: { type: "json_schema", schema: SCHEMA } },
-    system: [{ type: "text", text: SISTEMA, cache_control: { type: "ephemeral" } }],
-    messages: [{
-      role: "user",
-      content:
-        `<contesto>\n${JSON.stringify(contesto)}\n</contesto>\n\n` +
-        `<domanda>\n${String(dati.domanda || "").slice(0, 1000)}\n</domanda>`,
-    }],
+  const { dati: esito } = await chiediLlm({
+    sistema: SISTEMA,
+    utente:
+      `<contesto>\n${JSON.stringify(contesto)}\n</contesto>\n\n` +
+      `<domanda>\n${String(dati.domanda || "").slice(0, 1000)}\n</domanda>`,
+    formatoJson: {
+      risposta: "testo risposta in italiano",
+      passi: "array JSON di {id,spiegazione} o array vuoto",
+      fonti: "array di stringhe o array vuoto",
+      verifica_professionista: "true o false",
+    },
   });
 
-  if (risposta.stop_reason === "refusal") {
+  if (!esito || esito._parse_error) {
     return { risposta: "Non posso rispondere a questa domanda.", passi: [], fonti: [], verifica_professionista: false };
   }
-  const testo = risposta.content.filter((b) => b.type === "text").map((b) => b.text).join("");
-  const esito = JSON.parse(testo);
   // Difesa in più: tieni solo id che esistono davvero nella schermata.
   const validi = new Set(schermata.map((e) => e.id));
-  esito.passi = (esito.passi || []).filter((p) => validi.has(p.id));
+  esito.passi = (Array.isArray(esito.passi) ? esito.passi : []).filter((p) => validi.has(p.id));
+  esito.fonti = Array.isArray(esito.fonti) ? esito.fonti : [];
+  esito.verifica_professionista = !!esito.verifica_professionista;
   return esito;
 }
 
@@ -305,7 +284,7 @@ http.createServer(async (req, res) => {
     const domanda = String(dati.domanda || "").trim();
     if (!domanda) { invia(res, 400, { errore: "campo 'domanda' mancante" }); return; }
     try {
-      const { sql, spiegazione } = await chiediDatiClaude(domanda);
+      const { sql, spiegazione } = await chiediDatiLlm(domanda);
       if (!sql) {
         invia(res, 200, { sql: null, spiegazione, colonne: [], righe: [], totale_righe: 0 });
         return;
@@ -320,12 +299,10 @@ http.createServer(async (req, res) => {
       const righe  = tutte.slice(0, 200).map((r) => colonne.map((c) => r[c]));
       invia(res, 200, { sql, spiegazione, colonne, righe, totale_righe: tutte.length });
     } catch (e) {
-      if (e instanceof Anthropic.AuthenticationError || /auth|api.?key/i.test(String(e.message))) {
-        invia(res, 503, { errore: "modello non configurato" });
-      } else if (e instanceof Anthropic.RateLimitError) {
+      if (/Nessun LLM disponibile/i.test(String(e.message))) {
+        invia(res, 503, { errore: "modello non configurato: installa Ollama o imposta ANTHROPIC_API_KEY" });
+      } else if (/rate.?limit|troppe richieste/i.test(String(e.message))) {
         invia(res, 429, { errore: "troppe richieste" });
-      } else if (e instanceof Anthropic.APIError) {
-        invia(res, 502, { errore: "modello non disponibile" });
       } else if (e.message?.includes("no such table") || e.message?.includes("no such column")) {
         invia(res, 400, { errore: `SQL non valido: ${e.message}` });
       } else {
@@ -339,17 +316,13 @@ http.createServer(async (req, res) => {
     let dati;
     try { dati = JSON.parse(await leggiCorpo(req)); } catch { invia(res, 400, { errore: "richiesta non valida" }); return; }
     try {
-      invia(res, 200, await chiediAClaude(dati));
+      invia(res, 200, await chiediAssistenteLlm(dati));
     } catch (e) {
       // Il widget, se riceve un errore, ripiega sulla ricerca locale.
-      if (e instanceof Anthropic.AuthenticationError || /auth|api.?key|credential/i.test(String(e.message))) {
-        console.error("Credenziali Anthropic mancanti o non valide.");
-        invia(res, 503, { errore: "modello non configurato" });
-      } else if (e instanceof Anthropic.RateLimitError) {
+      if (/Nessun LLM disponibile/i.test(String(e.message))) {
+        invia(res, 503, { errore: "modello non configurato: installa Ollama o imposta ANTHROPIC_API_KEY" });
+      } else if (/rate.?limit|troppe richieste/i.test(String(e.message))) {
         invia(res, 429, { errore: "troppe richieste, riprova tra poco" });
-      } else if (e instanceof Anthropic.APIError) {
-        console.error("Errore API:", e.status, e.message);
-        invia(res, 502, { errore: "modello non disponibile" });
       } else {
         console.error(e);
         invia(res, 500, { errore: "errore interno" });
@@ -360,5 +333,5 @@ http.createServer(async (req, res) => {
   if (req.method === "GET") { await file(req, res); return; }
   invia(res, 405, { errore: "metodo non consentito" });
 }).listen(PORTA, () => {
-  console.log(`Assistente su http://localhost:${PORTA}/  (modello: ${MODELLO})`);
+  console.log(`Assistente su http://localhost:${PORTA}/`);
 });

@@ -10,7 +10,8 @@
     "testa-llm":  "node strumenti/testa-llm.mjs",
     "valuta":     "node strumenti/valuta.mjs",
     "analizza":   "node strumenti/analizza.mjs",
-    "cerca":      "node strumenti/cerca.mjs"
+    "cerca":      "node strumenti/cerca.mjs",
+    "verifica":   "node strumenti/verifica-setup.mjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.14.0",

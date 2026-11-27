@@ -1,13 +1,16 @@
 // Testa il modello LLM sulla generazione di SQL (text-to-SQL) sul database gestionale.
-// Per ogni domanda: chiede a Claude il SQL, lo esegue sul DB, mostra i risultati.
+// Per ogni domanda: chiede al modello il SQL, lo esegue sul DB, mostra i risultati.
 //
-//   ANTHROPIC_API_KEY=... node strumenti/testa-llm.mjs [percorso-db]
+// Funziona sia con Ollama (locale, gratuito) sia con Anthropic (cloud):
+//   node strumenti/testa-llm.mjs [percorso-db]
+//   ANTHROPIC_API_KEY=... node strumenti/testa-llm.mjs
+//   OLLAMA_MODEL=qwen2.5:7b node strumenti/testa-llm.mjs
 //
 // Richiede: npm install (nella root del progetto)
-import Anthropic from "@anthropic-ai/sdk";
 import Database from "better-sqlite3";
 import { existsSync } from "node:fs";
 import { percorsoDb, schemaPerLlm } from "../database/db.mjs";
+import { chiediLlm, backendDisponibile } from "../database/llm.mjs";
 
 const dbPath = process.argv[2] || percorsoDb();
 if (!existsSync(dbPath)) {
@@ -17,8 +20,6 @@ if (!existsSync(dbPath)) {
 }
 
 const db = new Database(dbPath, { readonly: true });
-const client = new Anthropic();
-const MODELLO = process.env.AG_MODELLO || "claude-opus-5-5";
 
 const SISTEMA = `Sei un assistente SQL per un gestionale italiano. Converti le domande in query SQLite.
 
@@ -64,7 +65,16 @@ const DOMANDE = [
   "Quali ordini sono ancora in sospeso (non consegnati né annullati)?",
 ];
 
-console.log(`Modello: ${MODELLO}`);
+const backend = await backendDisponibile();
+if (!backend) {
+  console.error("Nessun LLM disponibile.");
+  console.error("  Opzione A (gratuita): installa Ollama da https://ollama.com poi:");
+  console.error("    ollama pull qwen2.5:7b");
+  console.error("  Opzione B (cloud): imposta ANTHROPIC_API_KEY nel file .env");
+  process.exit(1);
+}
+
+console.log(`Backend: ${backend}`);
 console.log(`Database: ${dbPath}`);
 console.log("─".repeat(70));
 
@@ -74,29 +84,21 @@ for (let i = 0; i < DOMANDE.length; i++) {
   const domanda = DOMANDE[i];
   console.log(`\n[${i + 1}/${DOMANDE.length}] ${domanda}`);
 
-  let risposta;
+  let parsed;
   try {
-    risposta = await client.messages.create({
-      model: MODELLO,
-      max_tokens: 2000,
-      system: [
-        { type: "text", text: SISTEMA, cache_control: { type: "ephemeral" } },
-        { type: "text", text: `Schema:\n${SCHEMA_TESTO}`, cache_control: { type: "ephemeral" } },
-      ],
-      messages: [{ role: "user", content: domanda }],
+    const { dati } = await chiediLlm({
+      sistema: `${SISTEMA}\n\nSchema:\n${SCHEMA_TESTO}`,
+      utente: domanda,
+      formatoJson: { sql: "query SQL SELECT o null", spiegazione: "frase breve in italiano" },
     });
+    parsed = dati;
   } catch (e) {
-    console.log(`  ✗ Errore API: ${e.message}`);
+    console.log(`  ✗ Errore LLM: ${e.message}`);
     ko++;
     continue;
   }
 
-  let parsed;
-  try {
-    const testo = risposta.content.filter((b) => b.type === "text").map((b) => b.text).join("");
-    const match = testo.match(/\{[\s\S]*\}/);
-    parsed = JSON.parse(match?.[0] ?? testo);
-  } catch {
+  if (!parsed || parsed._parse_error) {
     console.log("  ✗ Risposta non JSON valida");
     ko++;
     continue;
