@@ -54,6 +54,8 @@ CREATE TABLE IF NOT EXISTS articoli (
   descrizione_estesa TEXT,  -- testo lungo per l'AI: materiale, uso, specifiche
   unita_misura TEXT NOT NULL DEFAULT 'pz',
   categoria TEXT,
+  classe TEXT,              -- classe merceologica (es. Informatica, Cancelleria)
+  sottoclasse TEXT,         -- sottoclasse (es. Monitor, Toner e cartucce)
   aliquota_iva REAL NOT NULL DEFAULT 22.0,
   prezzo_vendita REAL,      -- prezzo di listino NETTO (ciclo attivo)
   prezzo_acquisto REAL,     -- prezzo di acquisto NETTO (ciclo passivo)

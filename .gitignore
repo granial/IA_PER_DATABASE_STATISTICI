@@ -7,3 +7,5 @@ server/dati/
 *.db
 *.db-shm
 *.db-wal
+# lockfile escluso: su Windows i prebuilt di better-sqlite3 differiscono da quelli Linux
+package-lock.json

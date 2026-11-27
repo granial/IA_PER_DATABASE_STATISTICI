@@ -26,10 +26,13 @@ fornitori(id, ragione_sociale, partita_iva, citta, provincia, categoria, parole_
 clienti(id, ragione_sociale, partita_iva, citta, provincia, tipo['azienda'|'privato'|'pa'], parole_chiave, attivo[1=sì])
 
 -- CATALOGO --
-articoli(id, codice, descrizione, descrizione_estesa, unita_misura, categoria, aliquota_iva,
+articoli(id, codice, descrizione, descrizione_estesa, unita_misura, categoria,
+  classe, sottoclasse,   -- gerarchia merceologica (es. classe='Informatica', sottoclasse='Monitor')
+  aliquota_iva,
   prezzo_vendita[netto], prezzo_acquisto[netto],
   prezzo_vendita_ivato[IVA inclusa], prezzo_acquisto_ivato[IVA inclusa],
   margine_unitario[vendita netto - acquisto netto], parole_chiave)
+-- Per contare/raggruppare prodotti per categoria usa classe e/o sottoclasse.
 -- NB: *_ivato e margine_unitario sono calcolati dal DB, sempre coerenti.
 -- Per il prezzo "ivato"/"IVA inclusa"/"al pubblico" usa le colonne *_ivato.
 -- Ricerca full-text articoli (tokenizzazione italiana, rimuove accenti):

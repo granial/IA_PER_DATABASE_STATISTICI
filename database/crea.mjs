@@ -65,7 +65,56 @@ const insC = db.prepare(
    VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`
 );
 for (const c of CLIENTI) insC.run(...c);
-console.log(`${CLIENTI.length} clienti inseriti.`);
+
+// ── Clienti generati (30+) ───────────────────────────────────────────────────
+const NOMI_AZ = [
+  "Zeta Impianti", "Omega Servizi", "Sigma Arredi", "Kappa Costruzioni", "Nord Logistica",
+  "Sud Forniture", "Est Informatica", "Ovest Edilizia", "Prima Industria", "Nuova Meccanica",
+  "Blu Mare", "Verde Giardini", "Rossi & Figli", "Bianchi Group", "Ferri Metalli",
+  "Aurora Pharma", "Stella Alimentari", "Ponte Trasporti", "Vela Nautica", "Monte Legnami",
+  "Lario Tessuti", "Adriatica Pesca", "Etna Vini", "Dolomiti Sport", "Tevere Editoria",
+];
+const FORME = ["SRL", "SPA", "SNC", "SRLS", "SAS"];
+const CITTA = [
+  ["Milano","MI","20100"], ["Roma","RM","00100"], ["Torino","TO","10100"], ["Napoli","NA","80100"],
+  ["Bologna","BO","40100"], ["Firenze","FI","50100"], ["Genova","GE","16100"], ["Bari","BA","70100"],
+  ["Palermo","PA","90100"], ["Verona","VR","37100"], ["Padova","PD","35100"], ["Venezia","VE","30100"],
+];
+const NOMI_PRIV = [
+  ["Giuseppe Conti","CNTGPP"], ["Anna Ferrari","FRRNNA"], ["Marco Esposito","SPSMRC"],
+  ["Laura Russo","RSSLRA"], ["Paolo Greco","GRCPLA"], ["Chiara Marino","MRNCHR"],
+  ["Stefano Costa","CSTSFN"], ["Elena Gallo","GLLLNE"],
+];
+
+const insGenC = db.transaction(() => {
+  let n = 0;
+  // Aziende
+  NOMI_AZ.forEach((nome, i) => {
+    n++;
+    const forma = FORME[i % FORME.length];
+    const [citta, prov, cap] = CITTA[i % CITTA.length];
+    const piva = String(90000000001 + i); // 11 cifre, univoca
+    const slug = nome.toLowerCase().replace(/[^a-z]+/g, "");
+    const rag = `${nome} ${forma}`;
+    insC.run(rag, piva, `SDI${String(1000 + i)}`, `${slug}@pec.it`,
+      `Via ${nome.split(" ")[0]} ${10 + i}`, cap, citta, prov,
+      `0${(i % 9) + 1} ${1000000 + i}`, `info@${slug}.it`, "azienda",
+      `${nome.toLowerCase()}, ${citta.toLowerCase()}, azienda, cliente`);
+  });
+  // Privati
+  NOMI_PRIV.forEach(([nome, cfp], i) => {
+    n++;
+    const [citta, prov, cap] = CITTA[(i + 3) % CITTA.length];
+    const cf = `${cfp}80A01${["H501","F205","L219","G273","D612"][i % 5]}T`;
+    insC.run(nome, null, null, null, `Via Privata ${5 + i}`, cap, citta, prov,
+      `3${(i % 9)}0 ${1000000 + i}`, `${nome.toLowerCase().replace(/\s+/g, ".")}@email.it`,
+      "privato", `${nome.toLowerCase()}, privato, consumatore`);
+  });
+  return n;
+});
+const nGenClienti = insGenC();
+const totClienti = db.prepare("SELECT COUNT(*) AS n FROM clienti").get().n;
+console.log(`${CLIENTI.length} clienti storici + ${nGenClienti} generati = ${totClienti} clienti totali.`);
 
 // ── Articoli ──────────────────────────────────────────────────────────────────
 // [codice, descrizione, descrizione_estesa, unita_misura, categoria, iva, prezzo_vendita, prezzo_acquisto, parole_chiave]
@@ -138,12 +187,169 @@ const ARTICOLI = [
    "mese","energia",22,null,null,
    "bolletta, bollette, energia, luce, corrente, elettricità, kwh, utenza, fornitura, enel, contatore, pagare bollette"],
 ];
+// Classe/sottoclasse per i 13 articoli storici (per codice).
+const CLASSI_ORIG = {
+  "CART-A4-500": ["Cancelleria", "Carta"],
+  "TON-HP26A":   ["Cancelleria", "Toner e cartucce"],
+  "PC-I5-16G":   ["Informatica", "Computer"],
+  "MON-24FHD":   ["Informatica", "Monitor"],
+  "MOUSE-WL":    ["Informatica", "Periferiche"],
+  "TAST-IT":     ["Informatica", "Periferiche"],
+  "MAN-IT-ORA":  ["Servizi",     "Assistenza IT"],
+  "LIC-M365":    ["Software",    "Licenze"],
+  "TRASP-MERC":  ["Servizi",     "Trasporti"],
+  "PULIZIA-UFF": ["Servizi",     "Pulizie"],
+  "HD-EXT-1TB":  ["Informatica", "Storage"],
+  "VIT-4X40":    ["Ferramenta",  "Minuteria"],
+  "BOLL-ENERGIA":["Utenze",      "Energia"],
+};
+
 const insA = db.prepare(
-  `INSERT INTO articoli (codice,descrizione,descrizione_estesa,unita_misura,categoria,aliquota_iva,prezzo_vendita,prezzo_acquisto,parole_chiave)
-   VALUES (?,?,?,?,?,?,?,?,?)`
+  `INSERT INTO articoli (codice,descrizione,descrizione_estesa,unita_misura,categoria,classe,sottoclasse,aliquota_iva,prezzo_vendita,prezzo_acquisto,parole_chiave)
+   VALUES (?,?,?,?,?,?,?,?,?,?,?)`
 );
-for (const a of ARTICOLI) insA.run(...a);
-console.log(`${ARTICOLI.length} articoli inseriti.`);
+// a = [codice, descr, descrEstesa, um, categoria, iva, vend, acq, kw]
+for (const a of ARTICOLI) {
+  const [classe, sottoclasse] = CLASSI_ORIG[a[0]] || [a[4], a[4]];
+  insA.run(a[0], a[1], a[2], a[3], a[4], classe, sottoclasse, a[5], a[6], a[7], a[8]);
+}
+
+// ── Catalogo generato: ~90 prodotti su classi e sottoclassi ──────────────────
+// Ogni voce: [descrizione, um, iva, prezzo_acquisto, [varianti...], parole_chiave_extra]
+// Il prezzo di vendita è calcolato dal ricarico. Le varianti moltiplicano la voce.
+const r2 = (n) => Math.round((n + Number.EPSILON) * 100) / 100;
+const CATALOGO = [
+  ["Informatica", "Computer", [
+    ["Notebook {v} i7 16GB", "pz", 22, 780, ["13\"","14\"","15\""], "notebook portatile laptop computer"],
+    ["Workstation {v} Xeon 32GB", "pz", 22, 1450, ["mini","tower"], "workstation computer fisso potente"],
+    ["Mini PC {v}", "pz", 22, 310, ["Celeron","i3","i5"], "mini pc compatto desktop"],
+    ["All-in-One 24\" {v}", "pz", 22, 690, ["i3","i5"], "all in one computer tutto in uno"],
+  ]],
+  ["Informatica", "Monitor", [
+    ["Monitor {v} IPS", "pz", 22, 150, ["22\"","27\"","32\""], "monitor schermo display"],
+    ["Monitor curvo {v}", "pz", 22, 240, ["27\"","34\""], "monitor curvo gaming display"],
+    ["Monitor touch 24\"", "pz", 22, 320, [], "monitor touch schermo tattile"],
+  ]],
+  ["Informatica", "Periferiche", [
+    ["Webcam Full HD", "pz", 22, 28, [], "webcam videocamera camera"],
+    ["Cuffie USB con microfono", "pz", 22, 22, [], "cuffie headset microfono audio"],
+    ["Docking station USB-C", "pz", 22, 75, [], "docking station dock usb-c hub"],
+    ["Stampante laser {v}", "pz", 22, 180, ["mono","colore"], "stampante laser printer"],
+    ["Scanner documenti A4", "pz", 22, 160, [], "scanner documenti acquisizione"],
+  ]],
+  ["Informatica", "Storage", [
+    ["SSD interno {v}", "pz", 22, 45, ["256GB","512GB","1TB","2TB"], "ssd disco stato solido memoria"],
+    ["Hard disk NAS {v}", "pz", 22, 120, ["2TB","4TB","8TB"], "hard disk nas storage archiviazione"],
+    ["Chiavetta USB {v}", "pz", 22, 8, ["32GB","64GB","128GB"], "chiavetta usb pendrive memoria"],
+  ]],
+  ["Informatica", "Reti", [
+    ["Router WiFi 6 {v}", "pz", 22, 70, ["dual band","tri band"], "router wifi rete modem"],
+    ["Switch di rete {v}", "pz", 22, 55, ["8 porte","16 porte","24 porte"], "switch rete ethernet lan"],
+    ["Access point PoE", "pz", 22, 90, [], "access point wifi poe rete"],
+    ["Cavo di rete Cat6 {v}", "pz", 22, 4, ["1m","3m","5m","10m"], "cavo rete ethernet patch lan"],
+  ]],
+  ["Cancelleria", "Carta", [
+    ["Carta A3 80gr risma", "risma", 22, 9, [], "carta a3 fogli risma stampa"],
+    ["Carta fotografica A4 {v}", "conf", 22, 11, ["lucida","opaca"], "carta fotografica foto stampa"],
+    ["Blocco note A5 {v}", "pz", 22, 1.5, ["righe","quadretti"], "blocco note quaderno appunti"],
+    ["Quaderno ad anelli A4", "pz", 22, 3.2, [], "quaderno anelli raccoglitore"],
+  ]],
+  ["Cancelleria", "Scrittura", [
+    ["Penna a sfera conf.50 {v}", "conf", 22, 9, ["blu","nera","rossa"], "penna biro sfera scrittura"],
+    ["Evidenziatore conf.6 {v}", "conf", 22, 5, ["assortiti","giallo"], "evidenziatore marker colori"],
+    ["Matita HB conf.12", "conf", 22, 3, [], "matita grafite disegno"],
+    ["Pennarelli conf.12 colori", "conf", 22, 6.5, [], "pennarelli colori disegno"],
+  ]],
+  ["Cancelleria", "Toner e cartucce", [
+    ["Toner compatibile {v}", "pz", 22, 22, ["nero","ciano","magenta","giallo"], "toner cartuccia stampante compatibile"],
+    ["Cartuccia inkjet {v}", "pz", 22, 14, ["nera","colore"], "cartuccia inkjet inchiostro stampante"],
+  ]],
+  ["Cancelleria", "Archiviazione", [
+    ["Faldone archivio {v}", "pz", 22, 1.8, ["8cm","5cm"], "faldone raccoglitore archivio"],
+    ["Cartelline conf.50", "conf", 22, 7, [], "cartelline cartella documenti"],
+    ["Scatola archivio conf.10", "conf", 22, 12, [], "scatola archivio scatole documenti"],
+    ["Etichette adesive conf.100 {v}", "conf", 22, 4, ["piccole","grandi"], "etichette adesive label"],
+  ]],
+  ["Arredo ufficio", "Sedute", [
+    ["Sedia operativa {v}", "pz", 22, 95, ["base","ergonomica","pelle"], "sedia poltrona ufficio seduta"],
+    ["Sgabello regolabile", "pz", 22, 48, [], "sgabello seduta regolabile"],
+    ["Poltrona direzionale", "pz", 22, 220, [], "poltrona direzionale ufficio pelle"],
+  ]],
+  ["Arredo ufficio", "Scrivanie", [
+    ["Scrivania {v}", "pz", 22, 140, ["120cm","160cm","angolare"], "scrivania tavolo ufficio"],
+    ["Scrivania regolabile in altezza", "pz", 22, 390, [], "scrivania regolabile sit stand elettrica"],
+    ["Cassettiera su ruote", "pz", 22, 85, [], "cassettiera mobile ufficio cassetti"],
+  ]],
+  ["Arredo ufficio", "Contenitori", [
+    ["Armadio metallico {v}", "pz", 22, 180, ["basso","alto"], "armadio metallico ufficio ante"],
+    ["Libreria 5 ripiani", "pz", 22, 120, [], "libreria scaffale ripiani"],
+  ]],
+  ["Pulizia", "Detergenti", [
+    ["Detergente multiuso 5L {v}", "tanica", 22, 7, ["neutro","sgrassante"], "detergente pulizia multiuso sgrassante"],
+    ["Detergente pavimenti 5L", "tanica", 22, 6.5, [], "detergente pavimenti pulizia"],
+    ["Igienizzante mani 1L conf.6", "conf", 22, 18, [], "igienizzante gel mani disinfettante"],
+    ["Candeggina 5L", "tanica", 22, 4.5, [], "candeggina varechina pulizia"],
+  ]],
+  ["Pulizia", "Accessori", [
+    ["Rotoli carta industriale conf.2", "conf", 22, 9, [], "carta industriale rotoli asciugatutto"],
+    ["Sacchi spazzatura conf.100 {v}", "conf", 22, 6, ["piccoli","grandi"], "sacchi spazzatura immondizia rifiuti"],
+    ["Guanti monouso conf.100 {v}", "conf", 22, 7, ["nitrile","lattice"], "guanti monouso nitrile protezione"],
+    ["Mocio e secchio con strizzatore", "kit", 22, 24, [], "mocio secchio pulizia pavimenti"],
+  ]],
+  ["Ferramenta", "Minuteria", [
+    ["Viti autofilettanti conf.200 {v}", "conf", 22, 7, ["3x30","4x40","5x50"], "viti autofilettanti ferramenta fissaggio"],
+    ["Tasselli conf.100 {v}", "conf", 22, 6, ["6mm","8mm","10mm"], "tasselli fischer fissaggio muro"],
+    ["Bulloni conf.50 {v}", "conf", 22, 9, ["M6","M8","M10"], "bulloni dadi ferramenta"],
+  ]],
+  ["Ferramenta", "Utensili", [
+    ["Trapano avvitatore {v}", "pz", 22, 65, ["12V","18V"], "trapano avvitatore utensile elettrico"],
+    ["Set cacciaviti 12 pezzi", "set", 22, 18, [], "cacciaviti set utensili"],
+    ["Metro a nastro {v}", "pz", 22, 6, ["3m","5m","8m"], "metro nastro misura"],
+    ["Scala in alluminio {v}", "pz", 22, 70, ["3 gradini","5 gradini","7 gradini"], "scala alluminio gradini"],
+  ]],
+  ["Elettronica", "Alimentazione", [
+    ["Gruppo di continuità UPS {v}", "pz", 22, 95, ["650VA","1000VA","1500VA"], "ups gruppo continuità batteria"],
+    ["Ciabatta multipresa {v}", "pz", 22, 9, ["4 prese","6 prese","6 prese+USB"], "ciabatta multipresa prese elettriche"],
+    ["Alimentatore universale notebook", "pz", 22, 28, [], "alimentatore caricabatterie notebook"],
+  ]],
+  ["Elettronica", "Accessori", [
+    ["Power bank {v}", "pz", 22, 18, ["10000mAh","20000mAh"], "power bank batteria portatile ricarica"],
+    ["Hub USB {v}", "pz", 22, 12, ["4 porte","7 porte"], "hub usb porte adattatore"],
+    ["Adattatore HDMI {v}", "pz", 22, 9, ["USB-C","VGA","DisplayPort"], "adattatore hdmi convertitore video"],
+  ]],
+  ["Software", "Licenze", [
+    ["Antivirus {v} 1 anno", "anno", 22, 28, ["1 PC","3 PC","5 PC"], "antivirus sicurezza licenza software"],
+    ["Suite ufficio {v}", "anno", 22, 90, ["Personal","Business"], "suite ufficio office licenza software"],
+    ["Backup cloud 1TB {v}", "anno", 22, 60, ["1 utente","5 utenti"], "backup cloud archiviazione licenza"],
+  ]],
+];
+
+const insGen = db.prepare(
+  `INSERT INTO articoli (codice,descrizione,descrizione_estesa,unita_misura,categoria,classe,sottoclasse,aliquota_iva,prezzo_vendita,prezzo_acquisto,parole_chiave)
+   VALUES (?,?,?,?,?,?,?,?,?,?,?)`
+);
+let nGen = 0;
+const insCatalogo = db.transaction(() => {
+  for (const [classe, sottoclasse, voci] of CATALOGO) {
+    for (const [tmpl, um, iva, acq, varianti, kw] of voci) {
+      const lista = varianti.length ? varianti : [null];
+      for (const v of lista) {
+        nGen++;
+        const descr = v ? tmpl.replace("{v}", v) : tmpl.replace(" {v}", "").replace("{v}", "");
+        const codice = `ART-${String(nGen).padStart(4, "0")}`;
+        const ricarico = 1.35 + ((nGen % 5) * 0.05); // 1.35–1.55
+        const vendita = r2(acq * ricarico);
+        const parole = `${kw}, ${classe.toLowerCase()}, ${sottoclasse.toLowerCase()}${v ? ", " + v.toLowerCase() : ""}`;
+        const descrEstesa = `${descr}. Categoria ${classe} / ${sottoclasse}.`;
+        insGen.run(codice, descr, descrEstesa, um, classe, classe, sottoclasse, iva, vendita, r2(acq), parole);
+      }
+    }
+  }
+});
+insCatalogo();
+
+const totArticoli = db.prepare("SELECT COUNT(*) AS n FROM articoli").get().n;
+console.log(`${ARTICOLI.length} articoli storici + ${nGen} generati = ${totArticoli} articoli totali.`);
 
 // ── Fatture ───────────────────────────────────────────────────────────────────
 // Ogni riga genera 1 fattura con 1 riga.
