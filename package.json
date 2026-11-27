@@ -16,7 +16,7 @@
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.14.0",
-    "better-sqlite3": "^9.4.3",
+    "better-sqlite3": "^13.2.0",
     "pdfkit": "^0.15.2"
   }
 }

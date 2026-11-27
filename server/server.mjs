@@ -11,6 +11,11 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { percorsoDb, schemaPerLlm } from "../database/db.mjs";
 import { chiediLlm } from "../database/llm.mjs";
+import { cercaArticoli, cercaCliente } from "../strumenti/cerca.mjs";
+import { creaPreventivo, getPreventivo, aggiornaStato } from "../strumenti/preventivo.mjs";
+import { generaPdfPreventivo } from "../strumenti/pdf-preventivo.mjs";
+import { tmpdir } from "node:os";
+import { unlink } from "node:fs/promises";
 
 // better-sqlite3 è opzionale: se non installato, /api/dati risponde 503.
 let Database = null;
@@ -138,6 +143,17 @@ function gestDb() {
   return _db;
 }
 
+// Connessione in scrittura: serve ai preventivi (INSERT/UPDATE).
+let _dbRW = null;
+function gestDbRW() {
+  if (!Database) return null;
+  if (_dbRW) return _dbRW;
+  const percorso = percorsoDb(DATI);
+  if (!existsSync(percorso)) return null;
+  try { _dbRW = new Database(percorso); } catch { return null; }
+  return _dbRW;
+}
+
 const SISTEMA_DATI = `Sei un assistente SQL per un gestionale italiano. Converti le domande degli utenti in query SQLite.
 
 Rispondi ESCLUSIVAMENTE con JSON:
@@ -201,6 +217,55 @@ async function chiediDatiLlm(domanda) {
     formatoJson: { sql: "query SQL SELECT o null", spiegazione: "frase breve in italiano" },
   });
   return dati ?? { sql: null, spiegazione: "Risposta non valida dal modello." };
+}
+
+// ── Preventivi ────────────────────────────────────────────────────────────────
+
+const SISTEMA_INTENT = `Sei un assistente che prepara preventivi per un'azienda italiana.
+Dal messaggio dell'utente estrai cosa vuole preventivare.
+Rispondi SOLO con JSON:
+{
+  "azione": "preventivo" se chiede un preventivo/offerta/quotazione, altrimenti "altro",
+  "cliente": nome del cliente citato (stringa) o null,
+  "righe": [ { "articolo": testo per cercare il prodotto, "quantita": numero } ],
+  "note": eventuali note o null
+}
+- Se la quantità non è indicata, usa 1.
+- "articolo" contiene SOLO le parole chiave del prodotto (es. "monitor", "pc desktop"),
+  senza quantità né nome del cliente.
+- Non inventare prodotti o clienti non citati.`;
+
+async function interpretaPreventivo(messaggio) {
+  const { dati } = await chiediLlm({
+    sistema: SISTEMA_INTENT,
+    utente: String(messaggio).slice(0, 1000),
+    formatoJson: {
+      azione: "preventivo oppure altro",
+      cliente: "nome cliente o null",
+      righe: "array di {articolo, quantita}",
+      note: "note o null",
+    },
+  });
+  return dati;
+}
+
+// Risolve le righe richieste in articoli reali del DB (prezzi dal listino).
+function risolviRighePreventivo(db, richieste) {
+  const righe = [], problemi = [];
+  for (const req of richieste || []) {
+    const testo = String(req.articolo || "").trim();
+    if (!testo) continue;
+    const trovati = cercaArticoli(db, testo, { limite: 1 });
+    if (!trovati.length) { problemi.push(`Nessun articolo trovato per "${testo}"`); continue; }
+    const a = trovati[0];
+    if (a.prezzo_vendita == null) { problemi.push(`"${a.descrizione}" non ha un prezzo di vendita a listino`); continue; }
+    righe.push({
+      articoloId: a.id, descrizione: a.descrizione,
+      quantita: Number(req.quantita) || 1,
+      prezzoUnitario: a.prezzo_vendita, aliquotaIva: a.aliquota_iva,
+    });
+  }
+  return { righe, problemi };
 }
 
 async function chiediAssistenteLlm(dati) {
@@ -337,6 +402,81 @@ http.createServer(async (req, res) => {
     }
     return;
   }
+  // Crea un preventivo da una richiesta in linguaggio naturale.
+  if (req.method === "POST" && req.url === "/api/preventivo") {
+    const db = gestDbRW();
+    if (!db) { invia(res, 503, { errore: "database non disponibile" }); return; }
+    let dati;
+    try { dati = JSON.parse(await leggiCorpo(req)); } catch { invia(res, 400, { errore: "richiesta non valida" }); return; }
+    const messaggio = String(dati.messaggio || "").trim();
+    if (!messaggio) { invia(res, 400, { errore: "campo 'messaggio' mancante" }); return; }
+    try {
+      const intent = await interpretaPreventivo(messaggio);
+      if (!intent || intent.azione !== "preventivo") {
+        invia(res, 200, { preventivo: null, motivo: "non_preventivo" });
+        return;
+      }
+      let cliente = { id: null, nome: intent.cliente || null };
+      if (intent.cliente) {
+        const cl = cercaCliente(db, intent.cliente, { limite: 1 });
+        if (cl.length) cliente = { id: cl[0].id, nome: cl[0].ragione_sociale };
+      }
+      const { righe, problemi } = risolviRighePreventivo(db, intent.righe);
+      if (!righe.length) {
+        invia(res, 200, { preventivo: null, motivo: "nessun_articolo", problemi });
+        return;
+      }
+      const prev = creaPreventivo(db, cliente, righe, { canale: "web", note: intent.note });
+      invia(res, 200, { preventivo: prev, problemi });
+    } catch (e) {
+      if (/Nessun LLM disponibile/i.test(String(e.message))) {
+        invia(res, 503, { errore: "modello non configurato: installa Ollama o imposta ANTHROPIC_API_KEY" });
+      } else { console.error(e); invia(res, 500, { errore: "errore interno" }); }
+    }
+    return;
+  }
+
+  // Cambia stato di un preventivo (accettato | rifiutato).
+  if (req.method === "POST" && req.url === "/api/preventivo-stato") {
+    const db = gestDbRW();
+    if (!db) { invia(res, 503, { errore: "database non disponibile" }); return; }
+    let dati;
+    try { dati = JSON.parse(await leggiCorpo(req)); } catch { invia(res, 400, { errore: "richiesta non valida" }); return; }
+    const id = Number(dati.id);
+    const stato = String(dati.stato || "");
+    if (!id || !["accettato", "rifiutato"].includes(stato)) { invia(res, 400, { errore: "parametri non validi" }); return; }
+    if (!getPreventivo(db, id)) { invia(res, 404, { errore: "preventivo non trovato" }); return; }
+    aggiornaStato(db, id, stato);
+    invia(res, 200, { ok: true, id, stato });
+    return;
+  }
+
+  // Scarica il PDF di un preventivo: GET /api/preventivo-pdf?id=N
+  if (req.method === "GET" && req.url.startsWith("/api/preventivo-pdf")) {
+    const db = gestDbRW();
+    if (!db) { invia(res, 503, { errore: "database non disponibile" }); return; }
+    const id = Number(new URL(req.url, "http://localhost").searchParams.get("id"));
+    const prev = id ? getPreventivo(db, id) : null;
+    if (!prev) { invia(res, 404, "Preventivo non trovato", "text/plain; charset=utf-8"); return; }
+    const file = path.join(tmpdir(), `${prev.numero}.pdf`);
+    try {
+      await generaPdfPreventivo(prev, file);
+      const buf = await readFile(file);
+      res.writeHead(200, {
+        "Content-Type": "application/pdf",
+        "Content-Disposition": `inline; filename="${prev.numero}.pdf"`,
+        "Cache-Control": "no-store",
+      });
+      res.end(buf);
+    } catch (e) {
+      console.error(e);
+      invia(res, 500, "Errore nella generazione del PDF", "text/plain; charset=utf-8");
+    } finally {
+      unlink(file).catch(() => {});
+    }
+    return;
+  }
+
   if (req.method === "POST" && req.url === "/api/assistente") {
     let dati;
     try { dati = JSON.parse(await leggiCorpo(req)); } catch { invia(res, 400, { errore: "richiesta non valida" }); return; }

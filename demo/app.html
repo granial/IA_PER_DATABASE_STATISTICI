@@ -6,261 +6,288 @@
 <title>Assistente Gestionale</title>
 <style>
   :root {
-    --bg: #f1f5f9;
-    --card: #ffffff;
-    --testo: #0f172a;
-    --testo-soft: #64748b;
-    --bordo: #e2e8f0;
-    --primario: #4f46e5;
-    --primario-scuro: #4338ca;
-    --primario-soft: #eef2ff;
-    --ok: #059669;
-    --errore: #dc2626;
-    --errore-soft: #fef2f2;
-    --ombra: 0 1px 3px rgba(0,0,0,.08), 0 1px 2px rgba(0,0,0,.04);
-    --ombra-lg: 0 10px 25px rgba(0,0,0,.08);
+    --bg: #f1f5f9; --card: #ffffff; --testo: #0f172a; --testo-soft: #64748b;
+    --bordo: #e2e8f0; --primario: #4f46e5; --primario-scuro: #4338ca; --primario-soft: #eef2ff;
+    --ok: #059669; --ok-soft: #ecfdf5; --errore: #dc2626; --errore-soft: #fef2f2;
+    --bolla-utente: #4f46e5; --ombra: 0 1px 3px rgba(0,0,0,.08), 0 1px 2px rgba(0,0,0,.04);
   }
   @media (prefers-color-scheme: dark) {
     :root:not([data-tema="light"]) {
       --bg: #0b1120; --card: #0f172a; --testo: #e2e8f0; --testo-soft: #94a3b8;
-      --bordo: #1e293b; --primario: #6366f1; --primario-scuro: #818cf8;
-      --primario-soft: #1e1b4b; --errore-soft: #2a1414;
-      --ombra: 0 1px 3px rgba(0,0,0,.4); --ombra-lg: 0 10px 25px rgba(0,0,0,.5);
+      --bordo: #1e293b; --primario: #6366f1; --primario-scuro: #818cf8; --primario-soft: #1e1b4b;
+      --ok-soft: #052e22; --errore-soft: #2a1414; --ombra: 0 1px 3px rgba(0,0,0,.4);
     }
   }
   * { box-sizing: border-box; }
+  html, body { height: 100%; }
   body {
-    margin: 0; background: var(--bg); color: var(--testo);
-    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-    line-height: 1.5; -webkit-font-smoothing: antialiased;
+    margin: 0; background: var(--bg); color: var(--testo); display: flex; flex-direction: column;
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; line-height: 1.5;
   }
   header {
-    position: sticky; top: 0; z-index: 10;
-    background: var(--card); border-bottom: 1px solid var(--bordo);
-    padding: 14px 20px; display: flex; align-items: center; gap: 12px;
+    background: var(--card); border-bottom: 1px solid var(--bordo); padding: 13px 20px;
+    display: flex; align-items: center; gap: 10px; flex-shrink: 0;
   }
-  header .marchio { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 17px; }
-  header .punto { width: 10px; height: 10px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ok) 20%, transparent); }
-  header .stato { margin-left: auto; font-size: 13px; color: var(--testo-soft); }
-  .contenitore { max-width: 860px; margin: 0 auto; padding: 24px 20px 80px; }
+  header .marchio { font-weight: 700; font-size: 16px; display: flex; align-items: center; gap: 9px; }
+  header .punto { width: 9px; height: 9px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ok) 20%, transparent); }
+  header .stato { margin-left: auto; font-size: 12px; color: var(--testo-soft); }
 
-  .ask { background: var(--card); border: 1px solid var(--bordo); border-radius: 16px; box-shadow: var(--ombra); padding: 8px; display: flex; gap: 8px; align-items: flex-end; }
-  .ask textarea {
-    flex: 1; border: 0; background: none; color: var(--testo); resize: none;
-    font: inherit; font-size: 16px; padding: 10px 12px; max-height: 160px; outline: none;
+  main { flex: 1; overflow-y: auto; }
+  .conv { max-width: 820px; margin: 0 auto; padding: 22px 16px 10px; display: flex; flex-direction: column; gap: 14px; }
+
+  .msg { display: flex; }
+  .msg.utente { justify-content: flex-end; }
+  .bolla {
+    max-width: 90%; padding: 11px 15px; border-radius: 16px; font-size: 15px; box-shadow: var(--ombra);
   }
-  .ask textarea::placeholder { color: var(--testo-soft); }
-  .ask button {
-    flex-shrink: 0; width: 44px; height: 44px; border: 0; border-radius: 12px;
-    background: var(--primario); color: #fff; cursor: pointer; font-size: 18px;
-    display: grid; place-items: center; transition: background .15s;
-  }
+  .utente .bolla { background: var(--bolla-utente); color: #fff; border-bottom-right-radius: 5px; }
+  .bot .bolla { background: var(--card); border: 1px solid var(--bordo); border-bottom-left-radius: 5px; max-width: 100%; width: 100%; }
+
+  .spiegazione { color: var(--testo-soft); margin: 0 0 10px; font-size: 14px; }
+
+  .tabella-scroll { overflow-x: auto; border: 1px solid var(--bordo); border-radius: 12px; }
+  table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+  th, td { padding: 9px 12px; text-align: left; border-bottom: 1px solid var(--bordo); white-space: nowrap; }
+  th { background: color-mix(in srgb, var(--primario) 6%, var(--card)); font-weight: 600; font-size: 11px; text-transform: uppercase; letter-spacing: .03em; color: var(--testo-soft); }
+  tbody tr:last-child td { border-bottom: 0; }
+  td.num { text-align: right; font-variant-numeric: tabular-nums; }
+  .meta { font-size: 12px; color: var(--testo-soft); margin-top: 7px; display: flex; gap: 10px; align-items: center; }
+  .meta .sql-toggle { margin-left: auto; cursor: pointer; color: var(--primario); background: none; border: 0; font: inherit; }
+  pre.sql { margin: 8px 0 0; padding: 12px; background: #0f172a; color: #a5b4fc; font-size: 12px; overflow-x: auto; border-radius: 10px; display: none; }
+  pre.sql.on { display: block; }
+
+  /* Preventivo */
+  .prev-card { border: 1px solid var(--bordo); border-radius: 12px; overflow: hidden; }
+  .prev-head { background: var(--primario-soft); padding: 12px 15px; display: flex; align-items: center; gap: 10px; }
+  .prev-head .num { font-weight: 700; color: var(--primario); }
+  .prev-head .cliente { color: var(--testo-soft); font-size: 14px; }
+  .prev-head .badge { margin-left: auto; font-size: 12px; font-weight: 600; padding: 3px 10px; border-radius: 999px; background: var(--card); color: var(--testo-soft); border: 1px solid var(--bordo); }
+  .prev-head .badge.accettato { background: var(--ok-soft); color: var(--ok); border-color: color-mix(in srgb, var(--ok) 30%, transparent); }
+  .prev-head .badge.rifiutato { background: var(--errore-soft); color: var(--errore); border-color: color-mix(in srgb, var(--errore) 30%, transparent); }
+  .prev-righe { padding: 6px 15px; }
+  .prev-riga { display: flex; justify-content: space-between; padding: 7px 0; border-bottom: 1px solid var(--bordo); font-size: 14px; }
+  .prev-riga:last-child { border-bottom: 0; }
+  .prev-riga .q { color: var(--testo-soft); }
+  .prev-tot { padding: 12px 15px; background: var(--bg); display: grid; gap: 4px; font-size: 14px; }
+  .prev-tot .riga { display: flex; justify-content: space-between; color: var(--testo-soft); }
+  .prev-tot .riga.totale { font-size: 17px; font-weight: 700; color: var(--testo); margin-top: 4px; }
+  .prev-azioni { display: flex; gap: 8px; padding: 12px 15px; border-top: 1px solid var(--bordo); flex-wrap: wrap; }
+  .btn { border: 0; border-radius: 10px; padding: 10px 16px; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
+  .btn.ok { background: var(--ok); color: #fff; }
+  .btn.no { background: var(--card); color: var(--errore); border: 1px solid color-mix(in srgb, var(--errore) 35%, transparent); }
+  .btn.pdf { background: var(--primario); color: #fff; text-decoration: none; display: inline-flex; align-items: center; gap: 6px; }
+  .btn:disabled { opacity: .5; cursor: default; }
+  .avvisi { background: var(--errore-soft); color: var(--errore); border-radius: 8px; padding: 8px 12px; font-size: 13px; margin-top: 10px; }
+
+  .vuoto { color: var(--testo-soft); }
+  .errore-box { color: var(--errore); }
+
+  /* Barra input */
+  .barra { flex-shrink: 0; background: var(--card); border-top: 1px solid var(--bordo); padding: 12px 16px; }
+  .barra-inner { max-width: 820px; margin: 0 auto; }
+  .chips { display: flex; gap: 7px; overflow-x: auto; padding-bottom: 10px; }
+  .chip { flex-shrink: 0; border: 1px solid var(--bordo); background: var(--card); color: var(--testo-soft); border-radius: 999px; padding: 6px 13px; font-size: 12.5px; cursor: pointer; white-space: nowrap; }
+  .chip:hover { border-color: var(--primario); color: var(--primario); }
+  .ask { display: flex; gap: 8px; align-items: flex-end; }
+  .ask textarea { flex: 1; border: 1px solid var(--bordo); background: var(--bg); color: var(--testo); border-radius: 12px; resize: none; font: inherit; font-size: 16px; padding: 11px 13px; max-height: 140px; outline: none; }
+  .ask textarea:focus { border-color: var(--primario); }
+  .ask button { flex-shrink: 0; width: 46px; height: 46px; border: 0; border-radius: 12px; background: var(--primario); color: #fff; cursor: pointer; font-size: 18px; }
   .ask button:hover { background: var(--primario-scuro); }
   .ask button:disabled { opacity: .5; cursor: not-allowed; }
-
-  .chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 16px 0 24px; }
-  .chip {
-    border: 1px solid var(--bordo); background: var(--card); color: var(--testo-soft);
-    border-radius: 999px; padding: 7px 14px; font-size: 13px; cursor: pointer; transition: all .15s;
-  }
-  .chip:hover { border-color: var(--primario); color: var(--primario); background: var(--primario-soft); }
-
-  .risposta { display: none; }
-  .risposta.visibile { display: block; animation: su .25s ease; }
-  @keyframes su { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
-
-  .spiegazione { font-size: 15px; color: var(--testo-soft); margin: 0 0 12px; }
-  .spiegazione strong { color: var(--testo); }
-
-  .tabella-wrap { background: var(--card); border: 1px solid var(--bordo); border-radius: 14px; box-shadow: var(--ombra); overflow: hidden; }
-  .tabella-scroll { overflow-x: auto; }
-  table { width: 100%; border-collapse: collapse; font-size: 14px; }
-  th, td { padding: 11px 14px; text-align: left; border-bottom: 1px solid var(--bordo); white-space: nowrap; }
-  th { background: color-mix(in srgb, var(--primario) 6%, var(--card)); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: .03em; color: var(--testo-soft); }
-  tbody tr:last-child td { border-bottom: 0; }
-  tbody tr:hover td { background: color-mix(in srgb, var(--primario) 4%, transparent); }
-  td.num { text-align: right; font-variant-numeric: tabular-nums; }
-
-  .meta { display: flex; align-items: center; gap: 12px; padding: 10px 14px; font-size: 13px; color: var(--testo-soft); border-top: 1px solid var(--bordo); background: var(--bg); }
-  .meta .sql-toggle { margin-left: auto; cursor: pointer; color: var(--primario); background: none; border: 0; font: inherit; }
-  pre.sql { margin: 0; padding: 14px; background: #0f172a; color: #a5b4fc; font-size: 12.5px; overflow-x: auto; border-top: 1px solid var(--bordo); display: none; }
-  pre.sql.visibile { display: block; }
-
-  .vuoto { text-align: center; color: var(--testo-soft); padding: 28px; background: var(--card); border: 1px dashed var(--bordo); border-radius: 14px; }
-  .errore-box { background: var(--errore-soft); border: 1px solid color-mix(in srgb, var(--errore) 30%, transparent); color: var(--errore); border-radius: 12px; padding: 14px 16px; font-size: 14px; }
-
-  .caricamento { display: flex; align-items: center; gap: 10px; color: var(--testo-soft); font-size: 14px; padding: 8px 2px; }
-  .spinner { width: 18px; height: 18px; border: 2px solid var(--bordo); border-top-color: var(--primario); border-radius: 50%; animation: gira .7s linear infinite; }
+  .spinner { width: 16px; height: 16px; border: 2px solid var(--bordo); border-top-color: var(--primario); border-radius: 50%; animation: gira .7s linear infinite; display: inline-block; vertical-align: -2px; }
   @keyframes gira { to { transform: rotate(360deg); } }
-
-  .intro { text-align: center; color: var(--testo-soft); margin: 10px 0 22px; font-size: 15px; }
-  .intro h1 { color: var(--testo); font-size: 26px; margin: 0 0 6px; }
 </style>
 </head>
 <body>
 <header>
-  <div class="marchio"><span class="punto" id="punto"></span> Assistente Gestionale</div>
-  <div class="stato" id="stato-modello">pronto</div>
+  <div class="marchio"><span class="punto"></span> Assistente Gestionale</div>
+  <div class="stato">dati &amp; preventivi</div>
 </header>
 
-<div class="contenitore">
-  <div class="intro">
-    <h1>Chiedi ai tuoi dati</h1>
-    <div>Scrivi in italiano. Prezzi, clienti, fornitori, fatture, scadenze.</div>
+<main id="main">
+  <div class="conv" id="conv"></div>
+</main>
+
+<div class="barra">
+  <div class="barra-inner">
+    <div class="chips" id="chips"></div>
+    <form class="ask" id="form">
+      <textarea id="domanda" rows="1" placeholder="Chiedi un dato o scrivi «preventivo di 3 monitor per Alpha Costruzioni»" autofocus></textarea>
+      <button type="submit" id="invia" title="Invia">➤</button>
+    </form>
   </div>
-
-  <form class="ask" id="form">
-    <textarea id="domanda" rows="1" placeholder="Es. prezzo di vendita IVA inclusa della carta A4" autofocus></textarea>
-    <button type="submit" id="invia" title="Invia">➤</button>
-  </form>
-
-  <div class="chips" id="chips"></div>
-
-  <div id="area"></div>
 </div>
 
 <script>
 const SUGGERIMENTI = [
+  "Preventivo di 3 monitor per Alpha Costruzioni",
   "Prezzo di vendita IVA inclusa della carta A4",
-  "Quanto costa comprare un PC desktop IVA inclusa",
-  "Qual è il margine sul toner",
-  "Elenca i clienti aziende con città",
+  "Elenca i clienti aziende",
   "Quali fatture sono da pagare",
-  "I 5 fornitori a cui ho speso di più nel 2024",
+  "5 risme di carta e 2 toner per Beta Retail",
 ];
 
-const $ = (s) => document.querySelector(s);
-const area = $("#area");
-const txt = $("#domanda");
-const btn = $("#invia");
+const conv = document.getElementById("conv");
+const txt = document.getElementById("domanda");
+const btn = document.getElementById("invia");
+const main = document.getElementById("main");
 
-// Chips suggeriti
-const chips = $("#chips");
+const chips = document.getElementById("chips");
 for (const s of SUGGERIMENTI) {
   const c = document.createElement("button");
   c.className = "chip"; c.type = "button"; c.textContent = s;
-  c.onclick = () => { txt.value = s; chiedi(); };
+  c.onclick = () => { txt.value = s; invia_(); };
   chips.appendChild(c);
 }
 
-// Textarea auto-crescente
-txt.addEventListener("input", () => { txt.style.height = "auto"; txt.style.height = Math.min(txt.scrollHeight, 160) + "px"; });
-txt.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); chiedi(); } });
+txt.addEventListener("input", () => { txt.style.height = "auto"; txt.style.height = Math.min(txt.scrollHeight, 140) + "px"; });
+txt.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); invia_(); } });
+document.getElementById("form").addEventListener("submit", (e) => { e.preventDefault(); invia_(); });
 
-$("#form").addEventListener("submit", (e) => { e.preventDefault(); chiedi(); });
-
-function escape(s) { return String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;" }[c])); }
+function esc(s) { return String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;" }[c])); }
 function isNum(v) { return typeof v === "number" || (typeof v === "string" && v !== "" && !isNaN(v) && /^-?[\d.,\s€%]+$/.test(v)); }
+function eur(n) { return Number(n ?? 0).toLocaleString("it-IT", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " €"; }
+function giuEvai() { main.scrollTop = main.scrollHeight; }
 
-async function chiedi() {
-  const domanda = txt.value.trim();
-  if (!domanda) return;
-  btn.disabled = true;
-  area.innerHTML = '<div class="caricamento"><span class="spinner"></span> Sto cercando nei tuoi dati…</div>';
+function bollaUtente(testo) {
+  const d = document.createElement("div"); d.className = "msg utente";
+  d.innerHTML = `<div class="bolla">${esc(testo)}</div>`;
+  conv.appendChild(d); giuEvai();
+}
+function bollaBot(contenuto) {
+  const d = document.createElement("div"); d.className = "msg bot";
+  const b = document.createElement("div"); b.className = "bolla";
+  if (typeof contenuto === "string") b.innerHTML = contenuto; else b.appendChild(contenuto);
+  d.appendChild(b); conv.appendChild(d); giuEvai();
+  return b;
+}
+
+// È una richiesta di preventivo?
+function vuolePreventivo(t) { return /\b(preventiv|offert|quotazion|quotami|quota\b)/i.test(t); }
+
+async function invia_() {
+  const messaggio = txt.value.trim();
+  if (!messaggio) return;
+  bollaUtente(messaggio);
+  txt.value = ""; txt.style.height = "auto"; btn.disabled = true;
+  const attesa = bollaBot('<span class="spinner"></span> <span class="vuoto">Un attimo…</span>');
 
   try {
-    const r = await fetch("/api/dati", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ domanda }),
-    });
-    const d = await r.json();
-
-    if (!r.ok) {
-      area.innerHTML = `<div class="errore-box">⚠ ${escape(d.errore || "Errore")}${d.spiegazione ? "<br><small>" + escape(d.spiegazione) + "</small>" : ""}</div>`;
-      return;
+    if (vuolePreventivo(messaggio)) {
+      await faiPreventivo(messaggio, attesa);
+    } else {
+      await faiDomanda(messaggio, attesa);
     }
-    rendi(d);
   } catch (e) {
-    area.innerHTML = `<div class="errore-box">⚠ Server non raggiungibile. Controlla che sia avviato sul PC fisso.</div>`;
+    attesa.innerHTML = '<span class="errore-box">⚠ Server non raggiungibile. Controlla che sia avviato sul PC fisso.</span>';
   } finally {
-    btn.disabled = false;
+    btn.disabled = false; txt.focus();
   }
 }
 
-function rendi(d) {
-  const box = document.createElement("div");
-  box.className = "risposta visibile";
+// ── Domanda sui dati ──────────────────────────────────────────────────────────
+async function faiDomanda(domanda, nodo) {
+  const r = await fetch("/api/dati", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ domanda }) });
+  const d = await r.json();
+  if (!r.ok) { nodo.innerHTML = `<span class="errore-box">⚠ ${esc(d.errore || "Errore")}</span>`; return; }
 
-  const sp = document.createElement("p");
-  sp.className = "spiegazione";
-  sp.innerHTML = d.spiegazione ? escape(d.spiegazione) : "";
-  box.appendChild(sp);
+  nodo.innerHTML = "";
+  if (d.spiegazione) { const p = document.createElement("p"); p.className = "spiegazione"; p.textContent = d.spiegazione; nodo.appendChild(p); }
 
-  if (!d.sql) {
-    const v = document.createElement("div");
-    v.className = "vuoto";
-    v.textContent = "Non sono riuscito a trasformare la domanda in una ricerca. Prova a riformularla.";
-    box.appendChild(v);
-  } else if (!d.righe || d.righe.length === 0) {
-    const v = document.createElement("div");
-    v.className = "vuoto";
-    v.innerHTML = "Nessun risultato per questa ricerca.";
-    box.appendChild(v);
-    box.appendChild(blocchoSql(d));
-  } else {
-    const wrap = document.createElement("div");
-    wrap.className = "tabella-wrap";
+  if (!d.sql) { const v = document.createElement("div"); v.className = "vuoto"; v.textContent = "Non sono riuscito a tradurre la domanda. Prova a riformularla."; nodo.appendChild(v); return; }
+  if (!d.righe || !d.righe.length) { const v = document.createElement("div"); v.className = "vuoto"; v.textContent = "Nessun risultato."; nodo.appendChild(v); nodo.appendChild(sqlBox(d.sql)); return; }
 
-    const scroll = document.createElement("div");
-    scroll.className = "tabella-scroll";
-    const t = document.createElement("table");
-    const thead = "<thead><tr>" + d.colonne.map((c) => `<th>${escape(intestazione(c))}</th>`).join("") + "</tr></thead>";
-    const rows = d.righe.map((riga) =>
-      "<tr>" + riga.map((v) => `<td class="${isNum(v) ? "num" : ""}">${escape(formatta(v))}</td>`).join("") + "</tr>"
-    ).join("");
-    t.innerHTML = thead + "<tbody>" + rows + "</tbody>";
-    scroll.appendChild(t);
-    wrap.appendChild(scroll);
+  const scroll = document.createElement("div"); scroll.className = "tabella-scroll";
+  const t = document.createElement("table");
+  t.innerHTML = "<thead><tr>" + d.colonne.map((c) => `<th>${esc(intest(c))}</th>`).join("") + "</tr></thead>"
+    + "<tbody>" + d.righe.map((riga) => "<tr>" + riga.map((v) => `<td class="${isNum(v) ? "num" : ""}">${esc(v ?? "—")}</td>`).join("") + "</tr>").join("") + "</tbody>";
+  scroll.appendChild(t); nodo.appendChild(scroll);
 
-    const meta = document.createElement("div");
-    meta.className = "meta";
-    const n = d.totale_righe ?? d.righe.length;
-    meta.innerHTML = `<span>${n} ${n === 1 ? "risultato" : "risultati"}${d.righe.length < n ? " (primi " + d.righe.length + ")" : ""}</span>`;
-    const tog = document.createElement("button");
-    tog.className = "sql-toggle"; tog.textContent = "Mostra SQL";
-    meta.appendChild(tog);
-    wrap.appendChild(meta);
+  const meta = document.createElement("div"); meta.className = "meta";
+  const n = d.totale_righe ?? d.righe.length;
+  meta.innerHTML = `<span>${n} ${n === 1 ? "risultato" : "risultati"}</span>`;
+  const tog = document.createElement("button"); tog.className = "sql-toggle"; tog.textContent = "Mostra SQL";
+  const pre = sqlBox(d.sql); tog.onclick = () => { const on = pre.classList.toggle("on"); tog.textContent = on ? "Nascondi SQL" : "Mostra SQL"; };
+  meta.appendChild(tog); nodo.appendChild(meta); nodo.appendChild(pre);
+  giuEvai();
+}
+function sqlBox(sql) { const pre = document.createElement("pre"); pre.className = "sql"; pre.textContent = sql; return pre; }
+function intest(c) { return String(c).replace(/ROUND\(([^,]+)[^)]*\)/i, "$1").replace(/_ivato\b/g, " (IVA incl.)").replace(/_/g, " ").replace(/\biva\b/gi, "IVA").trim(); }
 
-    const pre = document.createElement("pre");
-    pre.className = "sql"; pre.textContent = d.sql;
-    tog.onclick = () => { const v = pre.classList.toggle("visibile"); tog.textContent = v ? "Nascondi SQL" : "Mostra SQL"; };
-    wrap.appendChild(pre);
+// ── Preventivo ────────────────────────────────────────────────────────────────
+async function faiPreventivo(messaggio, nodo) {
+  const r = await fetch("/api/preventivo", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ messaggio }) });
+  const d = await r.json();
+  if (!r.ok) { nodo.innerHTML = `<span class="errore-box">⚠ ${esc(d.errore || "Errore")}</span>`; return; }
 
-    box.appendChild(wrap);
+  if (!d.preventivo) {
+    if (d.motivo === "nessun_articolo") {
+      nodo.innerHTML = `<span class="vuoto">Non ho trovato articoli validi.${d.problemi?.length ? "<br>" + d.problemi.map(esc).join("<br>") : ""}</span>`;
+    } else {
+      // Non era davvero un preventivo: ripiega sulla domanda dati
+      await faiDomanda(messaggio, nodo);
+    }
+    return;
   }
-
-  area.innerHTML = "";
-  area.appendChild(box);
+  nodo.innerHTML = "";
+  nodo.appendChild(cardPreventivo(d.preventivo, d.problemi));
+  giuEvai();
 }
 
-function blocchoSql(d) {
-  const wrap = document.createElement("div");
-  wrap.className = "tabella-wrap";
-  const meta = document.createElement("div");
-  meta.className = "meta";
-  const tog = document.createElement("button");
-  tog.className = "sql-toggle"; tog.textContent = "Mostra SQL"; meta.appendChild(tog);
-  wrap.appendChild(meta);
-  const pre = document.createElement("pre"); pre.className = "sql"; pre.textContent = d.sql;
-  tog.onclick = () => { const v = pre.classList.toggle("visibile"); tog.textContent = v ? "Nascondi SQL" : "Mostra SQL"; };
-  wrap.appendChild(pre);
-  return wrap;
+function cardPreventivo(p, problemi) {
+  const card = document.createElement("div"); card.className = "prev-card";
+  const cliente = (p.cliente && p.cliente.ragione_sociale) || p.cliente_nome || "Cliente da definire";
+
+  const head = document.createElement("div"); head.className = "prev-head";
+  head.innerHTML = `<span class="num">${esc(p.numero)}</span><span class="cliente">${esc(cliente)}</span><span class="badge" id="badge-${p.id}">bozza</span>`;
+  card.appendChild(head);
+
+  const righe = document.createElement("div"); righe.className = "prev-righe";
+  righe.innerHTML = p.righe.map((r) => `<div class="prev-riga"><span><span class="q">${r.quantita}×</span> ${esc(r.descrizione)}</span><span>${eur(r.imponibile)}</span></div>`).join("");
+  card.appendChild(righe);
+
+  const tot = document.createElement("div"); tot.className = "prev-tot";
+  tot.innerHTML = `<div class="riga"><span>Imponibile</span><span>${eur(p.imponibile)}</span></div>`
+    + `<div class="riga"><span>IVA</span><span>${eur(p.totale_iva)}</span></div>`
+    + `<div class="riga totale"><span>Totale</span><span>${eur(p.totale)}</span></div>`;
+  card.appendChild(tot);
+
+  if (problemi && problemi.length) { const a = document.createElement("div"); a.className = "avvisi"; a.innerHTML = problemi.map(esc).join("<br>"); card.appendChild(a); }
+
+  const azioni = document.createElement("div"); azioni.className = "prev-azioni";
+  const pdf = document.createElement("a"); pdf.className = "btn pdf"; pdf.href = `/api/preventivo-pdf?id=${p.id}`; pdf.target = "_blank"; pdf.textContent = "📄 Apri PDF";
+  const ok = document.createElement("button"); ok.className = "btn ok"; ok.textContent = "✅ Approva e invia";
+  const no = document.createElement("button"); no.className = "btn no"; no.textContent = "❌ Annulla";
+  azioni.append(pdf, ok, no); card.appendChild(azioni);
+
+  const badge = head.querySelector(`#badge-${p.id}`);
+  const chiudi = (stato) => {
+    badge.textContent = stato; badge.className = "badge " + stato;
+    ok.disabled = no.disabled = true;
+    ok.style.display = no.style.display = "none";
+  };
+  ok.onclick = async () => {
+    ok.disabled = no.disabled = true;
+    try {
+      const r = await fetch("/api/preventivo-stato", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: p.id, stato: "accettato" }) });
+      if (r.ok) { chiudi("accettato"); bollaBot(`✅ Preventivo <b>${esc(p.numero)}</b> approvato e registrato come inviato a ${esc(cliente)}.`); }
+      else ok.disabled = no.disabled = false;
+    } catch { ok.disabled = no.disabled = false; }
+  };
+  no.onclick = async () => {
+    ok.disabled = no.disabled = true;
+    try {
+      const r = await fetch("/api/preventivo-stato", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: p.id, stato: "rifiutato" }) });
+      if (r.ok) { chiudi("rifiutato"); }
+      else ok.disabled = no.disabled = false;
+    } catch { ok.disabled = no.disabled = false; }
+  };
+
+  return card;
 }
 
-// Abbellisce i nomi di colonna (snake_case → leggibile)
-function intestazione(c) {
-  return String(c)
-    .replace(/ROUND\(([^,]+)[^)]*\)/i, "$1")
-    .replace(/_ivato\b/g, " (IVA incl.)")
-    .replace(/_/g, " ")
-    .replace(/\biva\b/gi, "IVA")
-    .trim();
-}
-function formatta(v) {
-  if (v === null || v === undefined) return "—";
-  return v;
-}
+// Messaggio di benvenuto
+bollaBot('Ciao! Posso <b>rispondere sui tuoi dati</b> (prezzi, clienti, fatture) e <b>preparare preventivi</b> in PDF.<br><br>Prova un suggerimento qui sotto, o scrivi la tua richiesta.');
 </script>
 </body>
 </html>
