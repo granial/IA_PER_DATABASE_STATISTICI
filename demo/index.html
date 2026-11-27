@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gestionale Demo</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: #1f2937; background: #f1f5f9; display: flex; min-height: 100vh; }
+  nav { width: 240px; background: #1e293b; color: #cbd5e1; padding: 12px 0; flex-shrink: 0; }
+  nav .logo { color: #fff; font-weight: 700; padding: 6px 18px 16px; font-size: 17px; }
+  nav ul { list-style: none; margin: 0; padding: 0; }
+  nav ul ul { background: #0f172a; }
+  nav button, nav a { display: block; width: 100%; text-align: left; background: none; border: 0; color: inherit; font: inherit; font-size: 14px; padding: 9px 18px; text-decoration: none; cursor: pointer; }
+  nav ul ul a { padding-left: 34px; }
+  nav button::after { content: "▸"; float: right; }
+  nav button[aria-expanded="true"]::after { content: "▾"; }
+  nav a:hover, nav button:hover { background: #334155; color: #fff; }
+  nav a.attivo { color: #fff; background: #2563eb; }
+  main { flex: 1; padding: 24px 32px; }
+  h1 { margin: 0 0 16px; font-size: 22px; }
+  .barra { display: flex; gap: 8px; margin-bottom: 16px; flex-wrap: wrap; }
+  .barra button, form button { background: #2563eb; color: #fff; border: 0; border-radius: 6px; padding: 8px 14px; font-size: 14px; cursor: pointer; }
+  .barra button.secondario { background: #fff; color: #1f2937; border: 1px solid #cbd5e1; }
+  table { width: 100%; border-collapse: collapse; background: #fff; font-size: 14px; }
+  th, td { padding: 8px 10px; border-bottom: 1px solid #e2e8f0; text-align: left; }
+  th { background: #f8fafc; }
+  form.scheda { background: #fff; border: 1px solid #e2e8f0; border-radius: 8px; padding: 16px; margin-bottom: 16px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; max-width: 640px; }
+  form.scheda label { display: flex; flex-direction: column; font-size: 13px; gap: 4px; }
+  form.scheda input, form.scheda select { padding: 7px 8px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 14px; }
+  form.scheda .azioni { grid-column: 1 / -1; }
+  .card { background: #fff; border-radius: 8px; padding: 16px; border: 1px solid #e2e8f0; max-width: 640px; }
+</style>
+</head>
+<body>
+<nav aria-label="Menu principale">
+  <div class="logo">Gestionale Demo</div>
+  <ul>
+    <li><a href="#vista-home">Dashboard</a></li>
+    <li>
+      <button type="button" aria-expanded="false" aria-controls="menu-anagrafiche">Anagrafiche</button>
+      <ul id="menu-anagrafiche" hidden>
+        <li><a href="#vista-clienti">Clienti</a></li>
+        <li><a href="#vista-fornitori">Fornitori</a></li>
+      </ul>
+    </li>
+    <li>
+      <button type="button" aria-expanded="false" aria-controls="menu-acquisti">Acquisti</button>
+      <ul id="menu-acquisti" hidden>
+        <li><a href="#vista-ordini">Ordini a fornitori</a></li>
+        <li><a href="#vista-ddt">DDT ricevuti</a></li>
+        <li><a href="#vista-fatture">Fatture fornitori</a></li>
+        <li><a href="#vista-note">Note di credito ricevute</a></li>
+      </ul>
+    </li>
+    <li>
+      <button type="button" aria-expanded="false" aria-controls="menu-magazzino">Magazzino</button>
+      <ul id="menu-magazzino" hidden>
+        <li><a href="#vista-articoli">Articoli</a></li>
+      </ul>
+    </li>
+    <li>
+      <button type="button" aria-expanded="false" aria-controls="menu-contabilita">Contabilità</button>
+      <ul id="menu-contabilita" hidden>
+        <li><a href="#vista-primanota">Prima nota</a></li>
+        <li><a href="#vista-registro">Registro IVA acquisti</a></li>
+        <li><a href="#vista-liquidazione">Liquidazione IVA</a></li>
+      </ul>
+    </li>
+    <li>
+      <button type="button" aria-expanded="false" aria-controls="menu-impostazioni">Impostazioni</button>
+      <ul id="menu-impostazioni" hidden>
+        <li><a href="#vista-aliquote">Aliquote e nature IVA</a></li>
+      </ul>
+    </li>
+  </ul>
+</nav>
+
+<main>
+  <section id="vista-home">
+    <h1>Dashboard</h1>
+    <div class="card">Benvenuto. Questo è un gestionale finto per provare l'assistente: clicca il pulsante <strong>?</strong> in basso a destra e chiedi, ad esempio, <em>«come registro una fattura di un fornitore?»</em>.</div>
+  </section>
+
+  <section id="vista-clienti" hidden><h1>Clienti</h1><div class="barra"><button type="button">Nuovo cliente</button></div></section>
+
+  <section id="vista-fornitori" hidden>
+    <h1>Fornitori</h1>
+    <div class="barra"><button type="button" data-apri="form-fornitore">Nuovo fornitore</button><button type="button" class="secondario">Esporta elenco</button></div>
+    <form class="scheda" id="form-fornitore" hidden>
+      <label for="f-ragione">Ragione sociale</label><input id="f-ragione">
+      <label for="f-piva">Partita IVA</label><input id="f-piva" maxlength="11">
+      <label for="f-sdi">Codice destinatario SDI</label><input id="f-sdi" maxlength="7">
+      <label for="f-pec">PEC</label><input id="f-pec" type="email">
+      <div class="azioni"><button type="button">Salva fornitore</button></div>
+    </form>
+    <table><thead><tr><th>Ragione sociale</th><th>Partita IVA</th></tr></thead>
+      <tbody><tr><td><a href="#">Alfa Forniture Srl</a></td><td>01234567890</td></tr><tr><td><a href="#">Beta Imballaggi Spa</a></td><td>09876543210</td></tr></tbody></table>
+  </section>
+
+  <section id="vista-ordini" hidden><h1>Ordini a fornitori</h1><div class="barra"><button type="button">Nuovo ordine</button></div></section>
+  <section id="vista-ddt" hidden><h1>DDT ricevuti</h1><div class="barra"><button type="button">Registra DDT</button><button type="button" class="secondario">Confronta con ordine</button></div></section>
+
+  <section id="vista-fatture" hidden>
+    <h1>Fatture fornitori</h1>
+    <div class="barra"><button type="button" data-apri="form-fattura">Nuova fattura</button><button type="button" class="secondario">Importa XML da SDI</button></div>
+    <form class="scheda" id="form-fattura" hidden>
+      <label for="ft-fornitore">Fornitore</label><select id="ft-fornitore"><option>Alfa Forniture Srl</option><option>Beta Imballaggi Spa</option></select>
+      <label for="ft-numero">Numero documento</label><input id="ft-numero">
+      <label for="ft-data">Data documento</label><input id="ft-data" type="date">
+      <label for="ft-imponibile">Imponibile</label><input id="ft-imponibile" inputmode="decimal">
+      <label for="ft-aliquota">Aliquota IVA</label><select id="ft-aliquota"><option>22%</option><option>10%</option><option>5%</option><option>4%</option><option>0% (indicare natura)</option></select>
+      <label for="ft-natura">Natura IVA</label><select id="ft-natura"><option></option><option>N1 escluse art. 15</option><option>N2 non soggette</option><option>N3 non imponibili</option><option>N4 esenti</option><option>N6 reverse charge</option></select>
+      <div class="azioni"><button type="button">Salva fattura</button></div>
+    </form>
+    <table><thead><tr><th>Numero</th><th>Fornitore</th><th>Totale</th></tr></thead>
+      <tbody><tr><td>FT 112/2026</td><td>Alfa Forniture Srl</td><td>1.220,00 €</td></tr></tbody></table>
+  </section>
+
+  <section id="vista-note" hidden><h1>Note di credito ricevute</h1><div class="barra"><button type="button">Nuova nota di credito</button><button type="button" class="secondario">Collega a fattura</button></div></section>
+  <section id="vista-articoli" hidden><h1>Articoli</h1><div class="barra"><button type="button">Nuovo articolo</button></div></section>
+  <section id="vista-primanota" hidden><h1>Prima nota</h1><div class="barra"><button type="button">Nuova registrazione</button></div></section>
+  <section id="vista-registro" hidden>
+    <h1>Registro IVA acquisti</h1>
+    <div class="barra"><label for="reg-periodo" style="align-self:center;font-size:14px">Periodo</label><select id="reg-periodo"><option>Novembre 2026</option><option>Ottobre 2026</option></select><button type="button">Stampa registro</button></div>
+  </section>
+  <section id="vista-liquidazione" hidden><h1>Liquidazione IVA</h1><div class="barra"><button type="button">Calcola liquidazione</button><button type="button" class="secondario">Genera F24</button></div></section>
+  <section id="vista-aliquote" hidden><h1>Aliquote e nature IVA</h1><div class="barra"><button type="button">Nuova aliquota</button></div></section>
+</main>
+
+<script>
+  // Comportamento minimo del gestionale finto: menu a tendina, viste con #hash, form apribili.
+  document.querySelectorAll("nav button[aria-controls]").forEach(function (b) {
+    b.addEventListener("click", function () {
+      var aperto = b.getAttribute("aria-expanded") === "true";
+      b.setAttribute("aria-expanded", String(!aperto));
+      document.getElementById(b.getAttribute("aria-controls")).hidden = aperto;
+    });
+  });
+  function mostraVista() {
+    var id = (location.hash || "#vista-home").slice(1);
+    document.querySelectorAll("main > section").forEach(function (s) { s.hidden = s.id !== id; });
+    document.querySelectorAll("nav a").forEach(function (a) { a.classList.toggle("attivo", a.getAttribute("href") === "#" + id); });
+  }
+  addEventListener("hashchange", mostraVista);
+  mostraVista();
+  document.querySelectorAll("[data-apri]").forEach(function (b) {
+    b.addEventListener("click", function () { document.getElementById(b.dataset.apri).hidden = false; });
+  });
+</script>
+
+<script src="../widget/assistente.js"></script>
+<script src="config-demo.js"></script>
+<script>
+  // Aperto da file: solo ricerca locale. Servito da server/server.mjs: usa anche il modello linguistico.
+  AG_CONFIG.endpoint = location.protocol.indexOf("http") === 0 ? "/api/assistente" : null;
+  AssistenteGestionale.init(AG_CONFIG);
+</script>
+</body>
+</html>

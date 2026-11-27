@@ -1,0 +1,13 @@
+{
+  "name": "assistente-gestionale-server",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Server opzionale dell'assistente: serve la demo e inoltra le domande a Claude.",
+  "scripts": {
+    "start": "node server.mjs"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.14.0"
+  }
+}
