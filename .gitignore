@@ -1,3 +1,5 @@
 node_modules/
 .env
 *.log
+# dati d'uso raccolti dal server: contengono domande degli utenti, non vanno nel repository
+server/dati/

@@ -5,7 +5,7 @@
 // Poi apri http://localhost:8787/
 
 import http from "node:http";
-import { readFile } from "node:fs/promises";
+import { readFile, appendFile, mkdir } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import Anthropic from "@anthropic-ai/sdk";
@@ -16,6 +16,77 @@ const PORTA = Number(process.env.PORT || 8787);
 const MODELLO = process.env.AG_MODELLO || "claude-opus-5-5";
 const CARTELLE_PUBBLICHE = ["demo", "widget"];
 const MAX_CORPO = 300_000; // byte
+const DATI = process.env.AG_DATI || path.join(qui, "dati");
+
+/* ---------- dati d'uso: servono a far migliorare l'assistente ---------- */
+
+// Stessa pulizia del widget, ripetuta qui: il server non si fida di quello che arriva dal browser.
+function oscura(s) {
+  return String(s ?? "")
+    .replace(/[\w.+-]+@[\w-]+\.[\w.-]+/g, "[email]")
+    .replace(/\bIT\s?\d{2}\s?[A-Z](\s?[0-9A-Z]){22}\b/gi, "[iban]")
+    .replace(/\b[A-Z]{6}\d{2}[A-Z]\d{2}[A-Z]\d{3}[A-Z]\b/gi, "[codice fiscale]")
+    .replace(/\b\d{11}\b/g, "[partita iva]")
+    .replace(/(\+39[\s.]?)?\b3\d{2}[\s.]?\d{6,7}\b/g, "[telefono]")
+    .replace(/\b\d{1,3}(\.\d{3})*,\d{2}\b/g, "[importo]");
+}
+
+const TIPI_EVENTO = new Set([
+  "domanda", "risposta", "feedback", "tour_completato", "tour_abbandonato", "elemento_non_trovato", "ticket",
+]);
+const CAMPI_EVENTO = [
+  "tipo", "quando", "sessione", "schermata", "id", "domanda", "fonte", "riferimento", "utile",
+  "passo", "di", "passi", "etichetta", "motivo",
+];
+
+// Tiene solo i campi previsti, testi corti e ripuliti.
+function pulisciEvento(e) {
+  if (!e || !TIPI_EVENTO.has(e.tipo)) return null;
+  const esito = { ricevuto: new Date().toISOString() };
+  for (const k of CAMPI_EVENTO) {
+    if (e[k] === undefined || e[k] === null) continue;
+    const v = e[k];
+    esito[k] = typeof v === "string" ? oscura(v).slice(0, 300) : typeof v === "number" || typeof v === "boolean" ? v : undefined;
+  }
+  return esito;
+}
+
+async function aggiungiRiga(file, oggetto) {
+  await mkdir(DATI, { recursive: true });
+  await appendFile(path.join(DATI, file), JSON.stringify(oggetto) + "\n", "utf8");
+}
+
+function pulisciTicket(t) {
+  const testo = (v, n = 300) => oscura(String(v ?? "")).slice(0, n);
+  return {
+    ricevuto: new Date().toISOString(),
+    id: testo(t.id, 60),
+    domanda: testo(t.domanda, 1000),
+    schermata: testo(t.schermata),
+    risposta_assistente: testo(t.risposta_assistente),
+    passi_mostrati: testo(t.passi_mostrati, 500),
+    fermato_al_passo: Number.isInteger(t.fermato_al_passo) ? t.fermato_al_passo : null,
+    errori_visibili: (Array.isArray(t.errori_visibili) ? t.errori_visibili : []).slice(0, 3).map((x) => testo(x)),
+  };
+}
+
+function pulisciGuida(g) {
+  const testo = (v, n = 120) => String(v ?? "").replace(/\s+/g, " ").trim().slice(0, n);
+  const passi = (Array.isArray(g.passi) ? g.passi : []).slice(0, 20).map((p) => {
+    const passo = { testo: testo(p.testo, 80) };
+    if (p.selettore) passo.selettore = testo(p.selettore, 120);
+    if (p.spiegazione) passo.spiegazione = testo(p.spiegazione, 200);
+    return passo;
+  }).filter((p) => p.testo);
+  if (!testo(g.titolo) || !passi.length) return null;
+  return {
+    titolo: testo(g.titolo),
+    parole_chiave: (Array.isArray(g.parole_chiave) ? g.parole_chiave : []).slice(0, 20).map((k) => testo(k, 60)).filter(Boolean),
+    passi,
+    stato: "da rivedere",
+    registrata: new Date().toISOString(),
+  };
+}
 
 const SISTEMA = `Sei l'assistente integrato in un gestionale italiano. Aiuti chi lo usa a trovare dove cliccare e a capire gli aspetti fiscali ed economici di quello che sta facendo.
 
@@ -128,7 +199,28 @@ async function file(req, res) {
   }
 }
 
+// Endpoint che salvano una riga per richiesta: eventi d'uso, ticket per l'assistenza, guide registrate.
+const ARCHIVI = {
+  "/api/eventi": { file: "eventi.jsonl", pulisci: pulisciEvento },
+  "/api/ticket": { file: "ticket.jsonl", pulisci: pulisciTicket },
+  "/api/guide": { file: "guide-registrate.jsonl", pulisci: pulisciGuida },
+};
+
 http.createServer(async (req, res) => {
+  if (req.method === "POST" && ARCHIVI[req.url]) {
+    const { file: nome, pulisci } = ARCHIVI[req.url];
+    let riga;
+    try { riga = pulisci(JSON.parse(await leggiCorpo(req))); } catch { riga = null; }
+    if (!riga) { invia(res, 400, { errore: "richiesta non valida" }); return; }
+    try {
+      await aggiungiRiga(nome, riga);
+      invia(res, 200, { ok: true });
+    } catch (e) {
+      console.error(e);
+      invia(res, 500, { errore: "salvataggio non riuscito" });
+    }
+    return;
+  }
   if (req.method === "POST" && req.url === "/api/assistente") {
     let dati;
     try { dati = JSON.parse(await leggiCorpo(req)); } catch { invia(res, 400, { errore: "richiesta non valida" }); return; }

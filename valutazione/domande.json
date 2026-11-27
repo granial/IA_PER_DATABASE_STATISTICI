@@ -1,0 +1,22 @@
+[
+  { "domanda": "come registro una fattura di un fornitore?", "atteso": "guida:Registrare una fattura di un fornitore" },
+  { "domanda": "devo caricare una fattura che mi è arrivata", "atteso": "guida:Registrare una fattura di un fornitore" },
+  { "domanda": "dove inserisco una nuova fattura passiva", "atteso": "guida:Registrare una fattura di un fornitore" },
+  { "domanda": "come importo le fatture xml dallo sdi", "atteso": "guida:Importare le fatture XML dallo SDI" },
+  { "domanda": "come scarico le fatture elettroniche", "atteso": "guida:Importare le fatture XML dallo SDI" },
+  { "domanda": "aggiungere un nuovo fornitore", "atteso": "guida:Aggiungere un nuovo fornitore" },
+  { "domanda": "dove metto il codice destinatario del fornitore", "atteso": "guida:Aggiungere un nuovo fornitore" },
+  { "domanda": "è arrivato un reso, come faccio la nota di credito?", "atteso": "guida:Registrare una nota di credito ricevuta" },
+  { "domanda": "cos'è una nota di credito", "atteso": "scheda:Nota di credito" },
+  { "domanda": "cos'è il reverse charge", "atteso": "scheda:Reverse charge (inversione contabile)" },
+  { "domanda": "quando si applica l'inversione contabile", "atteso": "scheda:Reverse charge (inversione contabile)" },
+  { "domanda": "che aliquota iva devo mettere sul pane", "atteso": "scheda:Aliquote IVA" },
+  { "domanda": "posso detrarre l'iva della macchina?", "atteso": "scheda:Detrazione dell'IVA sugli acquisti" },
+  { "domanda": "come stampo il registro iva acquisti", "atteso": "guida:Stampare il registro IVA acquisti" },
+  { "domanda": "quanto devo versare di iva questo mese", "atteso": "guida:Calcolare la liquidazione IVA" },
+  { "domanda": "devo pagare l'f24 dell'iva", "atteso": "guida:Calcolare la liquidazione IVA" },
+  { "domanda": "la merce è arrivata, come controllo la bolla", "atteso": "guida:Controllare un DDT con l'ordine" },
+  { "domanda": "che differenza c'è tra ddt e fattura differita", "atteso": "scheda:DDT e fattura differita" },
+  { "domanda": "come cambio la password", "atteso": null },
+  { "domanda": "previsioni del tempo per domani", "atteso": null }
+]

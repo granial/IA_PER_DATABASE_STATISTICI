@@ -12,6 +12,8 @@ window.AG_CONFIG = {
   nome: "Gestionale Demo",
   titolo: "Assistente",
   colore: "#2563eb",
+  // Mostrato quando l'assistente non risolve: la strada verso una persona resta sempre aperta.
+  contattoUmano: "assistenza@example.com · lun–ven 9–18",
 
   sinonimi: {
     "bolla": ["ddt", "documento di trasporto"],

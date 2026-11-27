@@ -152,8 +152,14 @@
 <script src="../widget/assistente.js"></script>
 <script src="config-demo.js"></script>
 <script>
-  // Aperto da file: solo ricerca locale. Servito da server/server.mjs: usa anche il modello linguistico.
-  AG_CONFIG.endpoint = location.protocol.indexOf("http") === 0 ? "/api/assistente" : null;
+  // Aperto da file: solo ricerca locale. Servito da server/server.mjs: modello linguistico, registro d'uso e ticket.
+  var conServer = location.protocol.indexOf("http") === 0;
+  AG_CONFIG.endpoint = conServer ? "/api/assistente" : null;
+  AG_CONFIG.registro = conServer ? "/api/eventi" : null;
+  AG_CONFIG.ticket = conServer ? "/api/ticket" : null;
+  AG_CONFIG.endpointGuide = conServer ? "/api/guide" : null;
+  // Con ?admin=1 compare il pulsante per registrare nuove guide cliccando.
+  AG_CONFIG.amministratore = /[?&]admin=1\b/.test(location.search);
   AssistenteGestionale.init(AG_CONFIG);
 </script>
 </body>

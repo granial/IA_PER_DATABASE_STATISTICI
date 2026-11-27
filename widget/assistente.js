@@ -24,7 +24,8 @@
   var STOP = new Set((
     "il lo la i gli le l un uno una un di a da in con su per tra fra e ed o ma che chi come cosa cos dove " +
     "quando quale quali quanto posso devo puoi si mi ti ci vi del dello della dei degli delle al allo alla " +
-    "ai agli alle dal dalla dai nel nella nei sul sulla e sono faccio fare fa voglio vorrei vuoi puo mio mia " +
+    "ai agli alle dal dalla dai nel nella nei sul sulla dell all dall nell sull c " +
+    "e sono faccio fare fa voglio vorrei vuoi puo mio mia " +
     "miei mie questo questa quello quella non piu anche ecco mai dimmi spiegami aiutami serve bisogna"
   ).split(" "));
 
@@ -85,6 +86,35 @@
     var punti = 0;
     radiciDomanda.forEach(function (q) { punti += corrisponde(q, bersaglio); });
     return punti / radiciDomanda.length;
+  }
+
+  /* ---------- registro dell'uso (serve a far migliorare l'assistente) ---------- */
+
+  // Toglie dai testi i dati personali più riconoscibili prima di salvarli.
+  // Non riconosce i nomi di persona: per questo l'utente va informato che le domande vengono registrate.
+  function oscura(s) {
+    return String(s || "")
+      .replace(/[\w.+-]+@[\w-]+\.[\w.-]+/g, "[email]")
+      .replace(/\bIT\s?\d{2}\s?[A-Z](\s?[0-9A-Z]){22}\b/gi, "[iban]")
+      .replace(/\b[A-Z]{6}\d{2}[A-Z]\d{2}[A-Z]\d{3}[A-Z]\b/gi, "[codice fiscale]")
+      .replace(/\b\d{11}\b/g, "[partita iva]")
+      .replace(/(\+39[\s.]?)?\b3\d{2}[\s.]?\d{6,7}\b/g, "[telefono]")
+      .replace(/\b\d{1,3}(\.\d{3})*,\d{2}\b/g, "[importo]");
+  }
+
+  var sessione = Math.random().toString(36).slice(2, 10); // anonima: cambia a ogni apertura della pagina
+
+  function registra(tipo, dati) {
+    var url = stato.opzioni && stato.opzioni.registro;
+    if (!url) return;
+    var evento = { tipo: tipo, quando: new Date().toISOString(), sessione: sessione, schermata: location.hash || "" };
+    Object.keys(dati || {}).forEach(function (k) { evento[k] = dati[k]; });
+    var corpo = JSON.stringify(evento);
+    try {
+      if (navigator.sendBeacon && navigator.sendBeacon(url, new Blob([corpo], { type: "application/json" }))) return;
+      fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: corpo, keepalive: true })
+        .catch(function () {});
+    } catch (e) { /* il registro non deve mai bloccare l'assistente */ }
   }
 
   /* ---------- lettura della schermata ---------- */
@@ -236,16 +266,27 @@
     return !!(h && h.length > 1 && h.charAt(0) === "#" && location.hash === h);
   }
 
-  function avviaTour(passi) {
+  function avviaTour(passi, rid) {
     fermaTour();
     if (!passi || !passi.length) return;
-    stato.tour = { passi: passi, indice: 0, inizio: Date.now(), elemento: null };
+    var info = { etichette: passi.map(function (p) { return p.etichetta; }), raggiunto: 0, completato: false };
+    if (rid && conversazione[rid]) conversazione[rid].tour = info;
+    stato.tour = { passi: passi, indice: 0, inizio: Date.now(), elemento: null, rid: rid || null, info: info };
     stato.tour.timer = setInterval(aggiornaTour, 120);
     aggiornaTour();
   }
 
-  function fermaTour() {
-    if (stato.tour) clearInterval(stato.tour.timer);
+  // `motivo` è presente solo quando è l'utente a interrompere: è un segnale che quel passo non è chiaro.
+  function fermaTour(motivo) {
+    var t = stato.tour;
+    if (t) {
+      clearInterval(t.timer);
+      if (motivo && !t.info.completato) {
+        registra("tour_abbandonato", {
+          id: t.rid, passo: t.indice + 1, di: t.passi.length, etichetta: t.passi[t.indice].etichetta, motivo: motivo
+        });
+      }
+    }
     stato.tour = null;
     stato.el.evidenzia.hidden = true;
     stato.el.fumetto.hidden = true;
@@ -256,11 +297,13 @@
     if (!t) return;
     if (t.indice >= t.passi.length - 1) {
       var ultimo = t.passi[t.indice].etichetta;
+      t.info.completato = true;
+      registra("tour_completato", { id: t.rid, passi: t.passi.length });
       fermaTour();
       aggiungiMessaggio("assistente", "Fatto: sei su «" + ultimo + "».");
       return;
     }
-    t.indice++; t.inizio = Date.now(); t.elemento = null;
+    t.indice++; t.info.raggiunto = t.indice; t.inizio = Date.now(); t.elemento = null; t.segnalato = false;
     aggiornaTour();
   }
 
@@ -279,6 +322,10 @@
     } else {
       t.elemento = null;
       var attesa = Date.now() - t.inizio > 4000;
+      if (attesa && !t.segnalato) {
+        t.segnalato = true; // spesso vuol dire che il gestionale è cambiato e la guida va aggiornata
+        registra("elemento_non_trovato", { id: t.rid, etichetta: p.etichetta, passo: t.indice + 1 });
+      }
       mostraFumetto(null, "Passo " + (t.indice + 1) + " di " + t.passi.length,
         attesa ? "Non trovo «" + p.etichetta + "» in questa schermata: forse è in un'altra pagina."
                : "Cerco «" + p.etichetta + "»…", ultimo);
@@ -308,31 +355,59 @@
 
   /* ---------- risposte ---------- */
 
-  function cercaLocale(domanda, struttura) {
-    var o = stato.opzioni, q = parole(domanda);
-    function migliore(lista, testoDi) {
-      var top = null;
-      lista.forEach(function (x) {
-        var s = punteggio(q, testoDi(x));
-        if (s >= 0.5 && (!top || s > top.s)) top = { x: x, s: s };
-      });
-      return top;
-    }
-    var guida = migliore(o.guide || [], function (g) {
-      return [g.titolo].concat(g.parole_chiave || [], g.domande || []).join(" ");
+  function migliore(q, lista, testoDi) {
+    var top = null;
+    lista.forEach(function (x) {
+      var s = punteggio(q, testoDi(x));
+      if (s >= 0.5 && (!top || s > top.s)) top = { x: x, s: s };
     });
-    var elemento = migliore(struttura, function (e) { return e.etichetta + " " + e.percorso.join(" "); });
-    var scheda = migliore(o.conoscenze || [], function (c) {
-      return [c.titolo].concat(c.parole_chiave || []).join(" ");
-    });
-    return { guida: guida, elemento: elemento, scheda: scheda };
+    return top;
   }
 
-  function rispostaLocale(r) {
-    // A parità di punteggio vince la scheda: "cos'è una nota di credito" vuole una spiegazione, non un tour.
-    var trovato = false, sogliaScheda = r.scheda ? r.scheda.s : 0;
-    if (r.guida && r.guida.s > sogliaScheda) {
-      var g = r.guida.x, passi = (g.passi || []).map(function (p) {
+  function testoGuida(g) { return [g.titolo].concat(g.parole_chiave || [], g.domande || []).join(" "); }
+  function testoScheda(c) { return [c.titolo].concat(c.parole_chiave || [], c.domande || []).join(" "); }
+
+  // "Come faccio / dove / devo" chiede un'azione (tour); "cos'è / perché / differenza" chiede una spiegazione (scheda).
+  function intento(domanda) {
+    var n = " " + normalizza(domanda) + " ";
+    if (/ (cos|cosa|perche|significa|differenza|spiega|spiegami) |vuol dire|quando si /.test(n)) return "spiegazione";
+    if (/ (come|dove|devo|faccio|trovo|apro|vado) /.test(n)) return "azione";
+    return null;
+  }
+
+  // Ricerca nelle sole guide e schede: non usa la pagina, quindi si può provare anche fuori dal browser.
+  function cercaInConfig(domanda, opzioni) {
+    var q = parole(domanda);
+    return {
+      q: q,
+      intento: intento(domanda),
+      guida: migliore(q, opzioni.guide || [], testoGuida),
+      scheda: migliore(q, opzioni.conoscenze || [], testoScheda)
+    };
+  }
+
+  function cercaLocale(domanda, struttura) {
+    var r = cercaInConfig(domanda, stato.opzioni);
+    r.elemento = migliore(r.q, struttura, function (e) { return e.etichetta + " " + e.percorso.join(" "); });
+    return r;
+  }
+
+  // Decide cosa mostrare. L'intento della domanda sposta l'ago: +0.15 al tour per "come faccio",
+  // +0.15 alla scheda per "cos'è". A parità senza intento vince la scheda (spiegare non fa danni).
+  // Con un tour già scelto, la scheda si aggiunge solo se è davvero pertinente.
+  function decidi(r) {
+    var bonusTour = r.intento === "azione" ? 0.15 : 0, bonusScheda = r.intento === "spiegazione" ? 0.15 : 0;
+    var soglia = r.scheda ? r.scheda.s + bonusScheda : 0, tour = null;
+    if (r.guida && r.guida.s + bonusTour > soglia) tour = { tipo: "guida", x: r.guida.x };
+    else if (r.elemento && r.elemento.s + bonusTour > soglia) tour = { tipo: "elemento", x: r.elemento.x };
+    var scheda = r.scheda && (!tour || r.scheda.s >= 0.66) ? r.scheda.x : null;
+    return { tour: tour, scheda: scheda };
+  }
+
+  function rispostaLocale(r, rid) {
+    var d = decidi(r), esito = { fonte: "nessuna", riferimento: null };
+    if (d.tour && d.tour.tipo === "guida") {
+      var g = d.tour.x, passi = (g.passi || []).map(function (p) {
         return {
           etichetta: p.testo, spiegazione: p.spiegazione,
           trova: function () { return trovaPerTesto(p.testo, p.selettore); }
@@ -340,29 +415,29 @@
       });
       var elenco = (g.passi || []).map(function (p, i) { return (i + 1) + ". " + p.testo; }).join("\n");
       aggiungiMessaggio("assistente", g.titolo + "\n" + (g.spiegazione ? g.spiegazione + "\n" : "") + elenco,
-        { passi: passi });
-      avviaTour(passi);
-      trovato = true;
-    } else if (r.elemento && r.elemento.s > sogliaScheda) {
-      var el = stato.mappa.get(r.elemento.x.id), passiEl = passiConPercorso([el]);
+        { passi: passi, rid: rid });
+      avviaTour(passi, rid);
+      esito = { fonte: "guida", riferimento: g.titolo };
+    } else if (d.tour) {
+      var el = stato.mappa.get(d.tour.x.id), passiEl = passiConPercorso([el]);
       var strada = passiEl.map(function (p) { return p.etichetta; }).join(" › ");
-      aggiungiMessaggio("assistente", "Ho trovato «" + r.elemento.x.etichetta + "».\nStrada: " + strada, { passi: passiEl });
-      avviaTour(passiEl);
-      trovato = true;
+      aggiungiMessaggio("assistente", "Ho trovato «" + d.tour.x.etichetta + "».\nStrada: " + strada, { passi: passiEl, rid: rid });
+      avviaTour(passiEl, rid);
+      esito = { fonte: "elemento", riferimento: d.tour.x.etichetta };
     }
-    // Con un tour già mostrato, la scheda si aggiunge solo se è davvero pertinente.
-    if (r.scheda && (!trovato || r.scheda.s >= 0.66)) {
-      var c = r.scheda.x;
+    if (d.scheda) {
+      var c = d.scheda;
       aggiungiMessaggio("assistente", c.titolo + "\n" + c.testo, {
         fonti: c.fonte ? [c.fonte] : [], nota: c.stato || null
       });
-      trovato = true;
+      if (esito.fonte === "nessuna") esito = { fonte: "scheda", riferimento: c.titolo };
     }
-    if (!trovato) {
+    if (esito.fonte === "nessuna") {
       aggiungiMessaggio("assistente", "Non ho trovato niente su questo. Prova con altre parole, oppure scegli uno di questi:", {
         proposte: (stato.opzioni.guide || []).slice(0, 4).map(function (g) { return g.titolo; })
       });
     }
+    return esito;
   }
 
   function chiediServer(domanda, struttura) {
@@ -384,7 +459,7 @@
     });
   }
 
-  function rispostaServer(r) {
+  function rispostaServer(r, rid) {
     var elementi = [], spiegazioni = [];
     (r.passi || []).forEach(function (p) {
       var el = stato.mappa.get(p.id);
@@ -392,26 +467,154 @@
     });
     var passi = passiConPercorso(elementi, spiegazioni);
     aggiungiMessaggio("assistente", r.risposta || "", {
-      passi: passi, fonti: r.fonti || [],
+      passi: passi, rid: rid, fonti: r.fonti || [],
       nota: r.verifica_professionista ? "Per il tuo caso specifico conviene una conferma dal commercialista." : null
     });
-    if (passi.length) avviaTour(passi);
+    if (passi.length) avviaTour(passi, rid);
+    return { fonte: "modello", riferimento: passi.length ? passi[passi.length - 1].etichetta : null };
   }
+
+  var conversazione = {}; // rid -> { domanda, esito, tour } per il feedback e il ticket
 
   function chiedi(domanda) {
     domanda = String(domanda || "").trim();
     if (!domanda) return;
     apri();
     aggiungiMessaggio("utente", domanda);
+    var rid = sessione + "-" + Date.now().toString(36);
+    conversazione[rid] = { domanda: domanda };
+    registra("domanda", { id: rid, domanda: oscura(domanda) });
     var struttura = scansiona();
     var locale = cercaLocale(domanda, struttura);
-    if (!stato.opzioni.endpoint) { rispostaLocale(locale); return; }
+    function chiudi(esito) {
+      conversazione[rid].esito = esito;
+      registra("risposta", { id: rid, fonte: esito.fonte, riferimento: esito.riferimento });
+      chiediValutazione(rid, esito.fonte === "nessuna");
+    }
+    if (!stato.opzioni.endpoint) { chiudi(rispostaLocale(locale, rid)); return; }
     var attesa = aggiungiMessaggio("assistente", "Ci penso…");
     chiediServer(domanda, struttura).then(function (r) {
-      attesa.remove(); rispostaServer(r);
+      attesa.remove(); chiudi(rispostaServer(r, rid));
     }).catch(function () {
-      attesa.remove(); rispostaLocale(locale);
+      attesa.remove(); chiudi(rispostaLocale(locale, rid));
     });
+  }
+
+  /* ---------- feedback e passaggio a una persona ---------- */
+
+  function chiediValutazione(rid, senzaRisposta) {
+    if (senzaRisposta) { offriPersona(rid); return; }
+    var riga = document.createElement("div");
+    riga.className = "ag-valuta";
+    riga.textContent = "Ti è stato utile?";
+    [["👍 Sì", true], ["👎 No", false]].forEach(function (b) {
+      var btn = document.createElement("button");
+      btn.type = "button"; btn.textContent = b[0];
+      btn.addEventListener("click", function () {
+        registra("feedback", { id: rid, utile: b[1] });
+        riga.textContent = b[1] ? "Grazie!" : "Grazie, mi serve per migliorare.";
+        if (!b[1]) offriPersona(rid);
+      });
+      riga.appendChild(btn);
+    });
+    stato.el.messaggi.appendChild(riga);
+    stato.el.messaggi.scrollTop = stato.el.messaggi.scrollHeight;
+  }
+
+  // Mai bloccare la strada verso un umano: è la lamentela più frequente sui chatbot dei gestionali.
+  function offriPersona(rid) {
+    var o = stato.opzioni;
+    if (!o.ticket && !o.contattoUmano) return;
+    aggiungiMessaggio("assistente",
+      "Vuoi che passi la richiesta all'assistenza? Preparo io il riepilogo, così non devi rispiegare tutto." +
+      (o.contattoUmano ? "\nContatto diretto: " + o.contattoUmano : ""),
+      { azioni: o.ticket ? [["Prepara la richiesta", function () { preparaTicket(rid); }]] : [] });
+  }
+
+  function erroriVisibili() {
+    var testi = [];
+    document.querySelectorAll("[role='alert'], .errore, .error, .alert-danger, .alert-error").forEach(function (n) {
+      if (visibile(n) && !n.closest("[data-ag-escludi]") && testi.length < 3) {
+        var t = pulisci(n.textContent); if (t) testi.push(oscura(t));
+      }
+    });
+    return testi;
+  }
+
+  function preparaTicket(rid) {
+    var c = conversazione[rid] || {}, tour = c.tour;
+    var ticket = {
+      id: rid,
+      domanda: oscura(c.domanda),
+      schermata: pulisci(document.title) + (location.hash ? " " + location.hash : ""),
+      risposta_assistente: c.esito ? c.esito.fonte + (c.esito.riferimento ? ": " + c.esito.riferimento : "") : "nessuna",
+      passi_mostrati: tour ? tour.etichette.join(" › ") : "",
+      fermato_al_passo: tour && !tour.completato ? tour.raggiunto + 1 : null,
+      errori_visibili: erroriVisibili()
+    };
+    var testo = [
+      "Richiesta di assistenza",
+      "Domanda: " + ticket.domanda,
+      "Schermata: " + ticket.schermata,
+      "Risposta dell'assistente: " + ticket.risposta_assistente,
+      ticket.passi_mostrati ? "Passi mostrati: " + ticket.passi_mostrati +
+        (ticket.fermato_al_passo ? " (fermato al passo " + ticket.fermato_al_passo + ")" : "") : "",
+      ticket.errori_visibili.length ? "Errori sullo schermo: " + ticket.errori_visibili.join(" | ") : ""
+    ].filter(Boolean).join("\n");
+    aggiungiMessaggio("assistente", testo, {
+      azioni: [["Invia all'assistenza", function () {
+        fetch(stato.opzioni.ticket, {
+          method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(ticket)
+        }).then(function (res) {
+          aggiungiMessaggio("assistente", res.ok ? "Inviata. Ti ricontattano con questo riepilogo." : "Invio non riuscito: usa il contatto diretto.");
+        }).catch(function () { aggiungiMessaggio("assistente", "Invio non riuscito: usa il contatto diretto."); });
+        registra("ticket", { id: rid });
+      }]]
+    });
+  }
+
+  /* ---------- registrazione di nuove guide (modalità amministratore) ---------- */
+
+  function avviaRegistrazione() {
+    fermaTour();
+    stato.registrazione = { passi: [] };
+    stato.el.registra.textContent = "Fine registrazione";
+    aggiungiMessaggio("assistente",
+      "Registrazione avviata. Clicca nel gestionale gli elementi nell'ordine giusto, come farebbe un utente. Poi premi «Fine registrazione».");
+  }
+
+  function annotaClic(el) {
+    var etichetta = etichettaDi(el);
+    if (!etichetta) return;
+    var passi = stato.registrazione.passi, ultimo = passi[passi.length - 1];
+    if (ultimo && ultimo.testo === etichetta) return;
+    var passo = { testo: etichetta };
+    // Un id stabile rende la guida più robusta se esistono due elementi con la stessa etichetta.
+    if (el.id && !/\d{3,}/.test(el.id)) passo.selettore = "#" + CSS.escape(el.id);
+    passi.push(passo);
+    aggiungiMessaggio("assistente", "+ " + passi.length + ". " + etichetta);
+  }
+
+  function chiudiRegistrazione() {
+    var reg = stato.registrazione;
+    stato.registrazione = null;
+    stato.el.registra.textContent = "Registra guida";
+    if (!reg.passi.length) { aggiungiMessaggio("assistente", "Nessun passo registrato."); return; }
+    var titolo = prompt("Titolo della guida (es. «Registrare una nota di credito»):");
+    if (!titolo) { aggiungiMessaggio("assistente", "Registrazione annullata."); return; }
+    var chiavi = prompt("Parole che gli utenti potrebbero usare, separate da virgola:") || "";
+    var guida = {
+      titolo: titolo.trim(),
+      parole_chiave: chiavi.split(",").map(function (s) { return s.trim(); }).filter(Boolean),
+      passi: reg.passi
+    };
+    stato.opzioni.guide = (stato.opzioni.guide || []).concat([guida]);
+    if (stato.opzioni.endpointGuide) {
+      fetch(stato.opzioni.endpointGuide, {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(guida)
+      }).catch(function () {});
+    }
+    aggiungiMessaggio("assistente", "Guida salvata e già attiva. Da copiare nella configurazione:\n" + JSON.stringify(guida, null, 2));
   }
 
   /* ---------- interfaccia ---------- */
@@ -435,6 +638,9 @@
     ".ag-extra button{border:1px solid var(--ag-colore);background:#fff;color:var(--ag-colore);border-radius:999px;padding:4px 10px;font-size:13px;cursor:pointer}",
     ".ag-fonte{display:block;margin-top:6px;font-size:12px;color:#64748b}",
     ".ag-nota{display:block;margin-top:4px;font-size:12px;color:#b45309}",
+    ".ag-valuta{align-self:flex-start;font-size:12px;color:#64748b;display:flex;gap:6px;align-items:center}",
+    ".ag-valuta button{border:1px solid #cbd5e1;background:#fff;border-radius:999px;padding:2px 8px;font-size:12px;cursor:pointer;color:#1f2937}",
+    ".ag-admin{border:0;border-top:1px solid #e2e8f0;background:#fef3c7;color:#92400e;font-size:12px;padding:6px;cursor:pointer}",
     ".ag-form{display:flex;gap:6px;padding:10px;border-top:1px solid #e2e8f0;background:#fff}",
     ".ag-form input{flex:1;border:1px solid #cbd5e1;border-radius:8px;padding:9px 10px;font-size:14px;color:#1f2937}",
     ".ag-form button{border:0;background:var(--ag-colore);color:#fff;border-radius:8px;padding:0 14px;font-size:14px;cursor:pointer}",
@@ -456,7 +662,8 @@
     '<div class="ag-testa"><strong class="ag-titolo">Assistente</strong><button type="button" class="ag-chiudi" aria-label="Chiudi">×</button></div>' +
     '<div class="ag-messaggi" aria-live="polite"></div>' +
     '<form class="ag-form"><input type="text" autocomplete="off" placeholder="Chiedimi come fare qualcosa…" aria-label="Domanda">' +
-    '<button type="submit">Invia</button></form></section>' +
+    '<button type="submit">Invia</button></form>' +
+    '<button type="button" class="ag-admin" hidden>Registra guida</button></section>' +
     '<button type="button" class="ag-apri" aria-label="Apri l\'assistente">?</button>';
 
   function aggiungiMessaggio(autore, testo, extra) {
@@ -473,9 +680,10 @@
     }
     var bottoni = [];
     if (extra.passi && extra.passi.length) {
-      bottoni.push(["Mostrami di nuovo dove cliccare", function () { avviaTour(extra.passi); }]);
+      bottoni.push(["Mostrami di nuovo dove cliccare", function () { avviaTour(extra.passi, extra.rid); }]);
     }
     (extra.proposte || []).forEach(function (p) { bottoni.push([p, function () { chiedi(p); }]); });
+    (extra.azioni || []).forEach(function (a) { bottoni.push(a); });
     if (bottoni.length) {
       var box = document.createElement("div"); box.className = "ag-extra";
       bottoni.forEach(function (b) {
@@ -517,20 +725,31 @@
     var q = function (s) { return root.querySelector(s); };
     stato.el = {
       pannello: q(".ag-pannello"), messaggi: q(".ag-messaggi"), input: q(".ag-form input"),
-      evidenzia: q(".ag-evidenzia"), fumetto: q(".ag-fumetto")
+      evidenzia: q(".ag-evidenzia"), fumetto: q(".ag-fumetto"), registra: q(".ag-admin")
     };
     if (stato.opzioni.titolo) q(".ag-titolo").textContent = stato.opzioni.titolo;
     q(".ag-apri").addEventListener("click", function () {
       if (stato.el.pannello.hidden) apri(); else stato.el.pannello.hidden = true;
     });
-    q(".ag-chiudi").addEventListener("click", function () { stato.el.pannello.hidden = true; fermaTour(); });
+    q(".ag-chiudi").addEventListener("click", function () { stato.el.pannello.hidden = true; fermaTour("chiuso"); });
     q(".ag-form").addEventListener("submit", function (e) {
       e.preventDefault(); var v = stato.el.input.value; stato.el.input.value = ""; chiedi(v);
     });
     q(".ag-salta").addEventListener("click", avanti);
-    q(".ag-esci").addEventListener("click", fermaTour);
+    q(".ag-esci").addEventListener("click", function () { fermaTour("esci"); });
+    if (stato.opzioni.amministratore) {
+      stato.el.registra.hidden = false;
+      stato.el.registra.addEventListener("click", function () {
+        if (stato.registrazione) chiudiRegistrazione(); else avviaRegistrazione();
+      });
+    }
     // Quando l'utente clicca l'elemento evidenziato si passa al passo successivo.
+    // In registrazione, ogni clic nel gestionale diventa un passo della nuova guida.
     document.addEventListener("click", function (e) {
+      if (stato.registrazione && e.target !== host) {
+        var cliccato = e.target.closest && e.target.closest(CLICCABILI);
+        if (cliccato && !cliccato.closest("[data-ag-escludi]")) annotaClic(cliccato);
+      }
       var t = stato.tour;
       if (t && t.elemento && (t.elemento === e.target || t.elemento.contains(e.target))) {
         var indice = t.indice;
@@ -538,14 +757,24 @@
         setTimeout(function () { if (stato.tour === t && t.indice === indice) avanti(); }, 60);
       }
     }, true);
-    document.addEventListener("keydown", function (e) { if (e.key === "Escape" && stato.tour) fermaTour(); });
+    document.addEventListener("keydown", function (e) { if (e.key === "Escape" && stato.tour) fermaTour("esc"); });
+  }
+
+  // Usato dagli strumenti di valutazione: stessa logica del widget, senza pagina.
+  function provaConfig(domanda, opzioni) {
+    stato.opzioni = opzioni;
+    preparaSinonimi(opzioni.sinonimi);
+    var d = decidi(cercaInConfig(domanda, opzioni));
+    if (d.tour) return { fonte: "guida", riferimento: d.tour.x.titolo };
+    if (d.scheda) return { fonte: "scheda", riferimento: d.scheda.titolo };
+    return { fonte: "nessuna", riferimento: null };
   }
 
   window.AssistenteGestionale = {
     init: init,
     chiedi: chiedi,
     scansiona: function () { return scansiona(); },
-    fermaTour: fermaTour,
-    _interno: { parole: parole, punteggio: punteggio, percorsoDi: percorsoDi }
+    fermaTour: function () { fermaTour(); },
+    _interno: { parole: parole, punteggio: punteggio, percorsoDi: percorsoDi, oscura: oscura, provaConfig: provaConfig }
   };
 })();
