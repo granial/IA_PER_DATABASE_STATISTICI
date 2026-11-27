@@ -55,6 +55,10 @@ const CLIENTI = [
   ["Gamma Studio SNC",      "33445566778","CCCC333","gamma@pec.it",    "Via dei Tigli 3",    "40100","Bologna", "BO","051 3333333","studio@gamma.it",    "azienda","gamma, studio, agenzia, comunicazione"],
   ["Mario Bianchi",         "BNCMRA80A01H501T",null,null,             "Via Verdi 7",        "00100","Roma",    "RM","06 4444444","m.bianchi@gmail.com","privato","mario, bianchi, privato"],
   ["Comune di Testopoli",   "80001234567","PA00001","comune@pec.gov.it","Piazza Municipio 1","12345","Testopoli","TS","0123 5555","protocollo@comune.it","pa","comune, pubblica amministrazione, ente, pa"],
+  ["Delta Logistica SRL",   "44556677889","DDDD444","delta@pec.it",    "Via dei Trasporti 22","20090","Segrate", "MI","02 6666666","ordini@deltalog.it", "azienda","delta, logistica, trasporti, magazzino, spedizioni"],
+  ["Epsilon Software SRLS", "55667788990","EEEE555","epsilon@pec.it",  "Via Garibaldi 14",   "35100","Padova",  "PD","049 7777777","dev@epsilon.it",     "azienda","epsilon, software, sviluppo, informatica, app"],
+  ["Studio Dott.ssa Neri",  "66778899001","FFFF666","neri@pec.it",     "Corso Vittorio 9",   "50100","Firenze", "FI","055 8888888","studio@neri.it",     "azienda","neri, studio, commercialista, consulenza, professionista"],
+  ["Luigi Verdi",           "VRDLGU75M12F205X",null,null,             "Via Milano 33",      "20100","Milano",  "MI","333 1234567","luigi.verdi@libero.it","privato","luigi, verdi, privato, consumatore"],
 ];
 const insC = db.prepare(
   `INSERT INTO clienti (ragione_sociale,partita_iva,codice_sdi,pec,indirizzo,cap,citta,provincia,telefono,email,tipo,parole_chiave)
@@ -64,77 +68,79 @@ for (const c of CLIENTI) insC.run(...c);
 console.log(`${CLIENTI.length} clienti inseriti.`);
 
 // ── Articoli ──────────────────────────────────────────────────────────────────
-// [codice, descrizione, descrizione_estesa, unita_misura, categoria, iva, prezzo_vendita, parole_chiave]
+// [codice, descrizione, descrizione_estesa, unita_misura, categoria, iva, prezzo_vendita, prezzo_acquisto, parole_chiave]
+// prezzo_vendita e prezzo_acquisto sono NETTI. I prezzi IVA inclusa (prezzo_vendita_ivato,
+// prezzo_acquisto_ivato) e il margine_unitario li calcola il database automaticamente.
 const ARTICOLI = [
   ["CART-A4-500",
    "Carta A4 80gr 500 fogli",
    "Risma di carta da stampa formato A4 (210×297mm), grammatura 80g/m², 500 fogli. Adatta a stampanti laser e inkjet.",
-   "risma","cancelleria",22, 6.90,
+   "risma","cancelleria",22, 6.90, 4.80,
    "carta, fogli, risma, a4, stampante, fotocopiatrice, copier, carta stampante, carta ufficio, 80gr"],
   ["TON-HP26A",
    "Toner HP LaserJet 26A",
    "Cartuccia toner originale HP 26A (CF226A) per stampanti LaserJet Pro M402, M426. Resa ~3100 pagine al 5% di copertura.",
-   "pz","cancelleria",22, 68.00,
+   "pz","cancelleria",22, 68.00, 30.00,
    "toner, cartuccia, hp, laserjet, 26a, stampa, laser, inchiostro, ricambio stampante"],
   ["PC-I5-16G",
    "PC Desktop Intel i5 16GB RAM",
    "Personal computer desktop con processore Intel Core i5 (12a gen), 16GB RAM DDR4, SSD 512GB, Windows 11 Pro.",
-   "pz","informatica",22,1050.00,
+   "pz","informatica",22,1050.00, 760.00,
    "pc, computer, desktop, intel, i5, fisso, workstation, windows, elaboratore"],
   ["MON-24FHD",
    "Monitor 24\" Full HD IPS",
    "Monitor LED 24 pollici, risoluzione 1920×1080 (Full HD), pannello IPS, tempo di risposta 5ms, ingressi HDMI e VGA.",
-   "pz","informatica",22, 230.00,
+   "pz","informatica",22, 230.00, 185.00,
    "monitor, schermo, display, 24, full hd, ips, hdmi, 1080p, visore"],
   ["MOUSE-WL",
    "Mouse wireless ergonomico",
    "Mouse ottico wireless 2.4GHz, design ergonomico, 1600 DPI, autonomia fino a 18 mesi, compatibile Windows/Mac.",
-   "pz","informatica",22, 32.00,
+   "pz","informatica",22, 32.00, 18.00,
    "mouse, wireless, senza fili, ergonomico, ottico, periferica, puntatore"],
   ["TAST-IT",
    "Tastiera USB layout italiano",
    "Tastiera cablata USB, layout QWERTY italiano, tasti a membrana silenziosi, compatibile con tutti i sistemi operativi.",
-   "pz","informatica",22, 25.00,
+   "pz","informatica",22, 25.00, 15.00,
    "tastiera, keyboard, usb, italiano, qwerty, periferica, input"],
   ["MAN-IT-ORA",
    "Manutenzione IT (tariffa oraria)",
    "Intervento tecnico informatico a tariffa oraria: assistenza hardware, installazione software, configurazione reti, troubleshooting.",
-   "ora","servizi",22, 110.00,
+   "ora","servizi",22, 110.00, 95.00,
    "manutenzione, assistenza, it, informatica, ora, intervento, supporto, tecnico, consulenza, configurazione"],
   ["LIC-M365",
    "Licenza Microsoft 365 Business",
    "Abbonamento annuale Microsoft 365 Business Standard per utente: Word, Excel, PowerPoint, Outlook, Teams, SharePoint, 1TB OneDrive.",
-   "anno","software",22, 220.00,
+   "anno","software",22, 220.00, 180.00,
    "licenza, microsoft, m365, office365, abbonamento, word, excel, powerpoint, teams, cloud, software"],
   ["TRASP-MERC",
    "Trasporto merci nazionali",
    "Servizio di trasporto merci su territorio nazionale, ritiro in sede e consegna a destinazione. Tariffazione a viaggio.",
-   "viaggio","trasporti",22, 180.00,
+   "viaggio","trasporti",22, 180.00, 130.00,
    "trasporto, spedizione, corriere, consegna, logistica, furgone, merci, ritiro, viaggio"],
   ["PULIZIA-UFF",
    "Servizio pulizie ufficio mensile",
    "Servizio mensile di pulizia professionale degli ambienti di lavoro: pavimenti, superfici, bagni, aree comuni. Prodotti inclusi.",
-   "mese","pulizie",22, 750.00,
+   "mese","pulizie",22, 750.00, 680.00,
    "pulizie, cleaning, sanificazione, igiene, mensile, ufficio, ambienti, pavimenti, bagni"],
   ["HD-EXT-1TB",
    "Hard disk esterno USB 1TB",
    "Hard disk esterno portatile USB 3.0, capacità 1TB, compatibile con Windows/Mac, alimentato via USB, dimensioni tascabili.",
-   "pz","informatica",22, 95.00,
+   "pz","informatica",22, 95.00, 68.00,
    "hard disk, disco, hd, esterno, usb, storage, 1tb, memoria, backup, portatile, pendrive"],
   ["VIT-4X40",
    "Viti inox 4x40 conf.100 pz",
    "Confezione da 100 viti in acciaio inossidabile AISI 304, testa esagonale, filetto M4, lunghezza 40mm.",
-   "conf","ferramenta",22, 12.00,
+   "conf","ferramenta",22, 12.00, 8.50,
    "viti, bulloni, inox, acciaio, m4, 4x40, ferramenta, minuterie, fissaggio, conf"],
   ["BOLL-ENERGIA",
    "Bolletta energia elettrica",
    "Fornitura energia elettrica, costo mensile variabile in base al consumo in kWh. Comprende quota fissa e quota variabile.",
-   "mese","energia",22,null,
+   "mese","energia",22,null,null,
    "bolletta, bollette, energia, luce, corrente, elettricità, kwh, utenza, fornitura, enel, contatore, pagare bollette"],
 ];
 const insA = db.prepare(
-  `INSERT INTO articoli (codice,descrizione,descrizione_estesa,unita_misura,categoria,aliquota_iva,prezzo_vendita,parole_chiave)
-   VALUES (?,?,?,?,?,?,?,?)`
+  `INSERT INTO articoli (codice,descrizione,descrizione_estesa,unita_misura,categoria,aliquota_iva,prezzo_vendita,prezzo_acquisto,parole_chiave)
+   VALUES (?,?,?,?,?,?,?,?,?)`
 );
 for (const a of ARTICOLI) insA.run(...a);
 console.log(`${ARTICOLI.length} articoli inseriti.`);

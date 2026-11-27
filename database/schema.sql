@@ -55,7 +55,13 @@ CREATE TABLE IF NOT EXISTS articoli (
   unita_misura TEXT NOT NULL DEFAULT 'pz',
   categoria TEXT,
   aliquota_iva REAL NOT NULL DEFAULT 22.0,
-  prezzo_vendita REAL,      -- prezzo di listino (ciclo attivo)
+  prezzo_vendita REAL,      -- prezzo di listino NETTO (ciclo attivo)
+  prezzo_acquisto REAL,     -- prezzo di acquisto NETTO (ciclo passivo)
+  -- Prezzi IVA INCLUSA, calcolati automaticamente e arrotondati a 2 decimali.
+  -- Sono sempre coerenti con prezzo netto + aliquota_iva: non vanno inseriti a mano.
+  prezzo_vendita_ivato  REAL GENERATED ALWAYS AS (ROUND(prezzo_vendita  * (1 + aliquota_iva/100.0), 2)) VIRTUAL,
+  prezzo_acquisto_ivato REAL GENERATED ALWAYS AS (ROUND(prezzo_acquisto * (1 + aliquota_iva/100.0), 2)) VIRTUAL,
+  margine_unitario      REAL GENERATED ALWAYS AS (ROUND(prezzo_vendita - prezzo_acquisto, 2)) VIRTUAL,
   parole_chiave TEXT,       -- sinonimi, nomi alternativi, abbreviazioni (AI-friendly)
   attivo INTEGER NOT NULL DEFAULT 1,
   note TEXT
