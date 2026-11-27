@@ -1,12 +1,15 @@
--- Schema del database gestionale (SQLite)
--- Versione 1.0
+-- Schema del database gestionale (SQLite) — versione 2.0
+-- Novità: parole_chiave su articoli e fornitori, FTS5 per ricerca semantica,
+--         tabella clienti per il ciclo attivo (fatturazione verso clienti).
 
+-- ── Anagrafica fornitori ──────────────────────────────────────────────────────
 CREATE TABLE IF NOT EXISTS fornitori (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   ragione_sociale TEXT NOT NULL,
   partita_iva TEXT UNIQUE,
   codice_fiscale TEXT,
-  codice_sdi TEXT,
+  codice_sdi TEXT,          -- codice destinatario fattura elettronica
+  pec TEXT,
   indirizzo TEXT,
   cap TEXT,
   citta TEXT,
@@ -14,22 +17,121 @@ CREATE TABLE IF NOT EXISTS fornitori (
   nazione TEXT NOT NULL DEFAULT 'IT',
   telefono TEXT,
   email TEXT,
-  categoria TEXT,
+  categoria TEXT,           -- es. cancelleria | informatica | energia | software
+  parole_chiave TEXT,       -- sinonimi separati da virgola, usati dall'AI per il match
   attivo INTEGER NOT NULL DEFAULT 1,
   note TEXT,
   creato_il TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
 );
 
+-- ── Anagrafica clienti (ciclo attivo) ────────────────────────────────────────
+CREATE TABLE IF NOT EXISTS clienti (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  ragione_sociale TEXT NOT NULL,
+  partita_iva TEXT UNIQUE,
+  codice_fiscale TEXT,
+  codice_sdi TEXT,
+  pec TEXT,
+  indirizzo TEXT,
+  cap TEXT,
+  citta TEXT,
+  provincia TEXT,
+  nazione TEXT NOT NULL DEFAULT 'IT',
+  telefono TEXT,
+  email TEXT,
+  tipo TEXT NOT NULL DEFAULT 'azienda', -- azienda | privato | pa
+  parole_chiave TEXT,
+  attivo INTEGER NOT NULL DEFAULT 1,
+  note TEXT,
+  creato_il TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
+);
+
+-- ── Catalogo articoli / servizi ───────────────────────────────────────────────
 CREATE TABLE IF NOT EXISTS articoli (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   codice TEXT UNIQUE NOT NULL,
   descrizione TEXT NOT NULL,
+  descrizione_estesa TEXT,  -- testo lungo per l'AI: materiale, uso, specifiche
   unita_misura TEXT NOT NULL DEFAULT 'pz',
   categoria TEXT,
   aliquota_iva REAL NOT NULL DEFAULT 22.0,
+  prezzo_vendita REAL,      -- prezzo di listino (ciclo attivo)
+  parole_chiave TEXT,       -- sinonimi, nomi alternativi, abbreviazioni (AI-friendly)
+  attivo INTEGER NOT NULL DEFAULT 1,
   note TEXT
 );
 
+-- ── FTS5: ricerca full-text su articoli ──────────────────────────────────────
+-- Consente query come: SELECT * FROM articoli_fts WHERE articoli_fts MATCH 'disco usb'
+-- content=articoli mantiene la sincronizzazione con la tabella sorgente
+CREATE VIRTUAL TABLE IF NOT EXISTS articoli_fts USING fts5(
+  descrizione,
+  descrizione_estesa,
+  parole_chiave,
+  categoria,
+  content = articoli,
+  content_rowid = id,
+  tokenize = 'unicode61 remove_diacritics 1'
+);
+
+-- Trigger per mantenere FTS aggiornato
+CREATE TRIGGER IF NOT EXISTS articoli_fts_insert AFTER INSERT ON articoli BEGIN
+  INSERT INTO articoli_fts(rowid, descrizione, descrizione_estesa, parole_chiave, categoria)
+  VALUES (new.id, new.descrizione, new.descrizione_estesa, new.parole_chiave, new.categoria);
+END;
+CREATE TRIGGER IF NOT EXISTS articoli_fts_delete AFTER DELETE ON articoli BEGIN
+  INSERT INTO articoli_fts(articoli_fts, rowid, descrizione, descrizione_estesa, parole_chiave, categoria)
+  VALUES ('delete', old.id, old.descrizione, old.descrizione_estesa, old.parole_chiave, old.categoria);
+END;
+CREATE TRIGGER IF NOT EXISTS articoli_fts_update AFTER UPDATE ON articoli BEGIN
+  INSERT INTO articoli_fts(articoli_fts, rowid, descrizione, descrizione_estesa, parole_chiave, categoria)
+  VALUES ('delete', old.id, old.descrizione, old.descrizione_estesa, old.parole_chiave, old.categoria);
+  INSERT INTO articoli_fts(rowid, descrizione, descrizione_estesa, parole_chiave, categoria)
+  VALUES (new.id, new.descrizione, new.descrizione_estesa, new.parole_chiave, new.categoria);
+END;
+
+-- ── FTS5: ricerca full-text su fornitori e clienti ──────────────────────────
+CREATE VIRTUAL TABLE IF NOT EXISTS fornitori_fts USING fts5(
+  ragione_sociale, categoria, parole_chiave, citta,
+  content = fornitori, content_rowid = id,
+  tokenize = 'unicode61 remove_diacritics 1'
+);
+CREATE TRIGGER IF NOT EXISTS fornitori_fts_insert AFTER INSERT ON fornitori BEGIN
+  INSERT INTO fornitori_fts(rowid, ragione_sociale, categoria, parole_chiave, citta)
+  VALUES (new.id, new.ragione_sociale, new.categoria, new.parole_chiave, new.citta);
+END;
+CREATE TRIGGER IF NOT EXISTS fornitori_fts_update AFTER UPDATE ON fornitori BEGIN
+  INSERT INTO fornitori_fts(fornitori_fts, rowid, ragione_sociale, categoria, parole_chiave, citta)
+  VALUES ('delete', old.id, old.ragione_sociale, old.categoria, old.parole_chiave, old.citta);
+  INSERT INTO fornitori_fts(rowid, ragione_sociale, categoria, parole_chiave, citta)
+  VALUES (new.id, new.ragione_sociale, new.categoria, new.parole_chiave, new.citta);
+END;
+CREATE TRIGGER IF NOT EXISTS fornitori_fts_delete AFTER DELETE ON fornitori BEGIN
+  INSERT INTO fornitori_fts(fornitori_fts, rowid, ragione_sociale, categoria, parole_chiave, citta)
+  VALUES ('delete', old.id, old.ragione_sociale, old.categoria, old.parole_chiave, old.citta);
+END;
+
+CREATE VIRTUAL TABLE IF NOT EXISTS clienti_fts USING fts5(
+  ragione_sociale, parole_chiave, citta,
+  content = clienti, content_rowid = id,
+  tokenize = 'unicode61 remove_diacritics 1'
+);
+CREATE TRIGGER IF NOT EXISTS clienti_fts_insert AFTER INSERT ON clienti BEGIN
+  INSERT INTO clienti_fts(rowid, ragione_sociale, parole_chiave, citta)
+  VALUES (new.id, new.ragione_sociale, new.parole_chiave, new.citta);
+END;
+CREATE TRIGGER IF NOT EXISTS clienti_fts_update AFTER UPDATE ON clienti BEGIN
+  INSERT INTO clienti_fts(clienti_fts, rowid, ragione_sociale, parole_chiave, citta)
+  VALUES ('delete', old.id, old.ragione_sociale, old.parole_chiave, old.citta);
+  INSERT INTO clienti_fts(rowid, ragione_sociale, parole_chiave, citta)
+  VALUES (new.id, new.ragione_sociale, new.parole_chiave, new.citta);
+END;
+CREATE TRIGGER IF NOT EXISTS clienti_fts_delete AFTER DELETE ON clienti BEGIN
+  INSERT INTO clienti_fts(clienti_fts, rowid, ragione_sociale, parole_chiave, citta)
+  VALUES ('delete', old.id, old.ragione_sociale, old.parole_chiave, old.citta);
+END;
+
+-- ── Ordini di acquisto ────────────────────────────────────────────────────────
 CREATE TABLE IF NOT EXISTS ordini (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   numero TEXT UNIQUE NOT NULL,
@@ -53,6 +155,7 @@ CREATE TABLE IF NOT EXISTS righe_ordine (
   note TEXT
 );
 
+-- ── DDT (Documenti di Trasporto) ──────────────────────────────────────────────
 CREATE TABLE IF NOT EXISTS ddt (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   numero TEXT NOT NULL,
@@ -72,6 +175,7 @@ CREATE TABLE IF NOT EXISTS righe_ddt (
   unita_misura TEXT
 );
 
+-- ── Fatture di acquisto (ciclo passivo) ───────────────────────────────────────
 CREATE TABLE IF NOT EXISTS fatture (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   numero_fattura TEXT NOT NULL,
@@ -101,9 +205,10 @@ CREATE TABLE IF NOT EXISTS righe_fattura (
   imponibile REAL NOT NULL,
   importo_iva REAL NOT NULL,
   natura_iva TEXT
-  -- natura_iva usata per esenzioni/esclusioni: N1, N2.1, N2.2, N3.*, N4, N5, N6.*, N7
+  -- natura_iva per esenzioni: N1, N2.1, N2.2, N3.*, N4, N5, N6.*, N7
 );
 
+-- ── Note di credito ───────────────────────────────────────────────────────────
 CREATE TABLE IF NOT EXISTS note_credito (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   numero TEXT NOT NULL,
@@ -117,11 +222,13 @@ CREATE TABLE IF NOT EXISTS note_credito (
   note TEXT
 );
 
--- Indici per le query più frequenti
-CREATE INDEX IF NOT EXISTS idx_fatture_fornitore ON fatture(fornitore_id);
-CREATE INDEX IF NOT EXISTS idx_fatture_data ON fatture(data_fattura);
-CREATE INDEX IF NOT EXISTS idx_fatture_stato ON fatture(stato_pagamento);
-CREATE INDEX IF NOT EXISTS idx_righe_fattura_fattura ON righe_fattura(fattura_id);
-CREATE INDEX IF NOT EXISTS idx_righe_fattura_articolo ON righe_fattura(articolo_id);
-CREATE INDEX IF NOT EXISTS idx_ordini_fornitore ON ordini(fornitore_id);
-CREATE INDEX IF NOT EXISTS idx_ddt_fornitore ON ddt(fornitore_id);
+-- ── Indici per le query più frequenti ────────────────────────────────────────
+CREATE INDEX IF NOT EXISTS idx_fatture_fornitore   ON fatture(fornitore_id);
+CREATE INDEX IF NOT EXISTS idx_fatture_data        ON fatture(data_fattura);
+CREATE INDEX IF NOT EXISTS idx_fatture_stato       ON fatture(stato_pagamento);
+CREATE INDEX IF NOT EXISTS idx_righe_fatt_fattura  ON righe_fattura(fattura_id);
+CREATE INDEX IF NOT EXISTS idx_righe_fatt_articolo ON righe_fattura(articolo_id);
+CREATE INDEX IF NOT EXISTS idx_ordini_fornitore    ON ordini(fornitore_id);
+CREATE INDEX IF NOT EXISTS idx_ddt_fornitore       ON ddt(fornitore_id);
+CREATE INDEX IF NOT EXISTS idx_articoli_categoria  ON articoli(categoria);
+CREATE INDEX IF NOT EXISTS idx_clienti_piva        ON clienti(partita_iva);

@@ -21,8 +21,18 @@ export function preparaDir(percorso) {
 export function schemaPerLlm() {
   return `Tabelle disponibili (SQLite, date 'YYYY-MM-DD', importi in euro):
 
-fornitori(id, ragione_sociale, partita_iva, citta, provincia, categoria, attivo[1=sì])
-articoli(id, codice, descrizione, unita_misura, categoria, aliquota_iva)
+-- ANAGRAFICA --
+fornitori(id, ragione_sociale, partita_iva, citta, provincia, categoria, parole_chiave, attivo[1=sì])
+clienti(id, ragione_sociale, partita_iva, citta, provincia, tipo['azienda'|'privato'|'pa'], parole_chiave, attivo[1=sì])
+
+-- CATALOGO --
+articoli(id, codice, descrizione, descrizione_estesa, unita_misura, categoria, aliquota_iva, prezzo_vendita, parole_chiave)
+-- Ricerca full-text articoli (tokenizzazione italiana, rimuove accenti):
+--   SELECT a.* FROM articoli_fts f JOIN articoli a ON a.id=f.rowid
+--   WHERE articoli_fts MATCH 'disco usb' ORDER BY rank
+-- Stessa sintassi per fornitori_fts e clienti_fts.
+
+-- CICLO PASSIVO (acquisti) --
 ordini(id, numero, fornitore_id→fornitori.id, data_ordine, data_consegna_prevista,
   stato['in attesa'|'confermato'|'consegnato parziale'|'consegnato'|'annullato'])
 righe_ordine(id, ordine_id→ordini.id, articolo_id→articoli.id, descrizione, quantita, prezzo_unitario, aliquota_iva)
@@ -36,11 +46,11 @@ righe_fattura(id, fattura_id→fatture.id, articolo_id→articoli.id, descrizion
 note_credito(id, numero, fornitore_id→fornitori.id, fattura_riferimento_id→fatture.id,
   data, imponibile, totale_iva, totale, motivo)
 
-Funzioni SQLite utili:
-  strftime('%Y', col)        → anno '2024'
-  strftime('%m', col)        → mese '01'...'12'
-  strftime('%Y-%m', col)     → 'YYYY-MM'
-  DATE('now')                → oggi
-  DATE('now', '-30 days')    → 30 giorni fa
-  ROUND(x, 2)                → arrotonda a 2 decimali`;
+-- UTILITÀ SQLITE --
+strftime('%Y', col)        → anno '2024'
+strftime('%m', col)        → mese '01'...'12'
+strftime('%Y-%m', col)     → 'YYYY-MM'
+DATE('now')                → oggi
+DATE('now', '-30 days')    → 30 giorni fa
+ROUND(x, 2)                → arrotonda a 2 decimali`;
 }
