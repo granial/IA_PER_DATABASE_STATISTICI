@@ -31,7 +31,12 @@ Rispondi ESCLUSIVAMENTE con JSON in questo formato:
 - Usa SOLO SELECT (mai DROP/DELETE/UPDATE/INSERT/ALTER/CREATE/ATTACH/PRAGMA write)
 - Usa solo tabelle e colonne dello schema
 - Aggiungi LIMIT 100 se la query può restituire molte righe
-- ROUND(x,2) per gli importi; strftime('%Y', col) per l'anno`;
+- ROUND(x,2) per gli importi; strftime('%Y', col) per l'anno
+- Ricerche testuali: usa SEMPRE LIKE con jolly e in minuscolo, una parola per volta
+  (es. LOWER(descrizione) LIKE '%carta%' AND LOWER(descrizione) LIKE '%a4%'),
+  mai uguaglianza esatta o LIKE senza %
+- Prezzi "IVA inclusa"/"ivato" → colonne prezzo_vendita_ivato, prezzo_acquisto_ivato;
+  "margine" → margine_unitario`;
 
 const SCHEMA_TESTO = schemaPerLlm();
 
