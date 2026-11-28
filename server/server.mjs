@@ -195,6 +195,18 @@ PREZZI — distingui SEMPRE acquisto e vendita in base al verbo della domanda:
 - "netto / imponibile" → prezzo_vendita, prezzo_acquisto
 - "margine / guadagno" per unità → margine_unitario
 
+CLIENTI E FORNITORI — NON CONFONDERLI:
+- La tabella "fatture" contiene SOLO fatture ricevute dai FORNITORI (fornitore_id → fornitori.id).
+  Non unirla mai a clienti.
+- Fatture emesse ai CLIENTI: documenti WHERE tipo = 'fattura_cliente' (cliente_id → clienti.id).
+- "Clienti che devono pagare / fatture scadute dei clienti / insoluti / crediti":
+    SELECT c.ragione_sociale, s.documento_rif, s.data_scadenza, s.importo
+    FROM scadenze s JOIN clienti c ON c.id = s.cliente_id
+    WHERE s.tipo = 'cliente' AND s.pagato = 0 AND s.data_scadenza < date('now')
+- "Fatture dei fornitori da pagare / debiti": scadenze WHERE tipo = 'fornitore' AND pagato = 0
+  (oppure fatture WHERE stato_pagamento <> 'pagata').
+- Unisci SEMPRE una tabella a clienti tramite cliente_id e a fornitori tramite fornitore_id.
+
 CLASSI E RICERCA PRODOTTI INTELLIGENTE:
 - Le colonne classe e sottoclasse raggruppano i prodotti (es. classe 'Informatica',
   sottoclasse 'Monitor'). Per "mostrami i monitor / le stampanti / i notebook" filtra su

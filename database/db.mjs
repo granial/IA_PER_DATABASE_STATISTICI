@@ -42,7 +42,9 @@ articoli(id, codice, descrizione, descrizione_estesa, unita_misura, categoria,
 --   WHERE articoli_fts MATCH 'disco usb' ORDER BY rank
 -- Stessa sintassi per fornitori_fts e clienti_fts.
 
--- CICLO PASSIVO (acquisti) --
+-- CICLO PASSIVO (acquisti) — ATTENZIONE: queste tabelle riguardano SOLO i FORNITORI.
+-- "fatture" = fatture RICEVUTE dai fornitori: non contiene MAI fatture ai clienti e non si
+-- unisce MAI alla tabella clienti. Fatture ai clienti → documenti WHERE tipo='fattura_cliente'.
 ordini(id, numero, fornitore_id→fornitori.id, data_ordine, data_consegna_prevista,
   stato['in attesa'|'confermato'|'consegnato parziale'|'consegnato'|'annullato'])
 righe_ordine(id, ordine_id→ordini.id, articolo_id→articoli.id, descrizione, quantita, prezzo_unitario, aliquota_iva)
