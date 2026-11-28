@@ -229,6 +229,7 @@ function azioniSezione(nome, d) {
   let html = `<button class="btn" id="az-ia">${ico("sparkle")}<span class="lbl">Chiedi all'IA</span></button>
               <button class="btn" id="az-csv">${ico("download")}<span class="lbl">CSV</span></button>`;
   if (["prodotti", "disponibilita", "inventario"].includes(nome)) html += `<a class="btn" href="/api/etichette" target="_blank">${ico("tag")}<span class="lbl">Etichette</span></a>`;
+  if (["fatture_fornitore", "prodotti", "movimenti_magazzino"].includes(nome)) html += `<a class="btn" href="#/p/importa">${ico("upload")}<span class="lbl">Importa fattura</span></a>`;
   box.innerHTML = html;
   $("#az-ia").onclick = () => { alternaChat(true); const t = $("#chat-testo"); t.value = `${d.titolo}: `; t.focus(); };
   $("#az-csv").onclick = () => esportaCsv(nome);
@@ -365,57 +366,106 @@ function paginaAssistente() {
   $("#chat-testo").focus();
 }
 
-// ── Importa XML / P7M ──────────────────────────────────────────────────────────
+// ── Importa fattura fornitore → magazzino ──────────────────────────────────────
 function paginaImporta() {
   $("#contenuto").innerHTML = `
-    <div class="intestazione"><div class="descr" style="margin:0">Carica una fattura elettronica ricevuta (.xml o firmata .p7m) per vederne il contenuto. La registrazione automatica nel gestionale è il prossimo passo.</div></div>
+    <div class="intestazione"><div class="descr" style="margin:0">Carica la fattura elettronica di un fornitore (.xml o .xml.p7m). Vedrai prima cosa verrà fatto:
+      articoli nuovi con prezzo di vendita calcolato (ricarico 20–30%), articoli già presenti da aggiornare, quantità da caricare in magazzino. Nulla viene salvato finché non confermi.</div></div>
     <label class="importa-zona" id="zona">${ico("upload").replace("<svg", '<svg style="width:40px;height:40px;color:var(--primario)"')}
-      <div style="font-weight:700;color:var(--testo);margin:8px 0 4px">Trascina qui il file o clicca per sceglierlo</div><div>Formati: .xml, .xml.p7m</div>
+      <div style="font-weight:700;color:var(--testo);margin:8px 0 4px">Trascina qui la fattura o clicca per sceglierla</div><div>Formati: .xml, .xml.p7m</div>
       <input type="file" id="file-xml" accept=".xml,.p7m" hidden></label>
     <div id="anteprima" style="margin-top:16px"></div>`;
   const zona = $("#zona");
-  $("#file-xml").onchange = (e) => e.target.files[0] && leggiFattura(e.target.files[0]);
+  $("#file-xml").onchange = (e) => e.target.files[0] && anteprimaFattura(e.target.files[0]);
   zona.ondragover = (e) => { e.preventDefault(); zona.classList.add("su"); };
   zona.ondragleave = () => zona.classList.remove("su");
-  zona.ondrop = (e) => { e.preventDefault(); zona.classList.remove("su"); e.dataTransfer.files[0] && leggiFattura(e.dataTransfer.files[0]); };
+  zona.ondrop = (e) => { e.preventDefault(); zona.classList.remove("su"); e.dataTransfer.files[0] && anteprimaFattura(e.dataTransfer.files[0]); };
 }
 
-function estraiXml(bytes) {
-  // Il .p7m è una busta CMS che contiene l'XML in chiaro: lo si ritaglia tra l'intestazione e il tag di chiusura.
-  let latin = new TextDecoder("latin1").decode(bytes);
-  if (!latin.includes("FatturaElettronica") && /^[A-Za-z0-9+/=\s]+$/.test(latin.slice(0, 200))) {
-    try { const bin = atob(latin.replace(/\s+/g, "")); bytes = Uint8Array.from(bin, (c) => c.charCodeAt(0)); latin = bin; } catch { /* non base64 */ }
-  }
-  let ini = latin.indexOf("<?xml");
-  if (ini < 0) ini = latin.search(/<[\w]*:?FatturaElettronica[\s>]/);
-  const fineMatch = [...latin.matchAll(/<\/[\w]*:?FatturaElettronica>/g)].pop();
-  if (ini < 0 || !fineMatch) return null;
-  const fine = fineMatch.index + fineMatch[0].length;
-  // toglie caratteri di controllo residui; le buste con contenuto spezzato in più blocchi non sono gestite
-  return new TextDecoder("utf-8").decode(bytes.slice(ini, fine)).replace(/[\x00-\x08\x0b\x0c\x0e-\x1f]/g, "");
-}
+const AZIONI_IMPORT = { nuovo: ["Nuovo articolo", "var(--ok)"], esistente: ["Già in catalogo", "var(--info)"], non_magazzino: ["Non a magazzino", "var(--neutro)"], descrittiva: ["Solo descrizione", "var(--neutro)"] };
 
-async function leggiFattura(file) {
+async function anteprimaFattura(file) {
   const out = $("#anteprima");
-  const xml = estraiXml(new Uint8Array(await file.arrayBuffer()));
-  const doc = xml ? new DOMParser().parseFromString(xml, "application/xml") : null;
-  if (!doc || doc.getElementsByTagName("parsererror").length || !doc.getElementsByTagName("FatturaElettronicaBody").length) {
-    out.innerHTML = `<div class="riquadro errore">Il file non sembra una fattura elettronica valida.</div>`; return;
-  }
-  const t = (el, n) => el?.getElementsByTagName(n)[0]?.textContent?.trim() || "";
-  const ced = doc.getElementsByTagName("CedentePrestatore")[0], ces = doc.getElementsByTagName("CessionarioCommittente")[0];
-  const nome = (el) => t(el, "Denominazione") || `${t(el, "Nome")} ${t(el, "Cognome")}`.trim();
-  const dg = doc.getElementsByTagName("DatiGeneraliDocumento")[0];
-  const righe = [...doc.getElementsByTagName("DettaglioLinee")];
-  out.innerHTML = `<div class="riquadro"><h3>${esc(file.name)}</h3><dl class="dl">
-      <dt>Tipo documento</dt><dd>${esc(t(dg, "TipoDocumento"))}</dd><dt>Numero</dt><dd>${esc(t(dg, "Numero"))}</dd>
-      <dt>Data</dt><dd>${esc(dataIt(t(dg, "Data")))}</dd><dt>Fornitore</dt><dd>${esc(nome(ced))} · P.IVA ${esc(t(ced, "IdCodice"))}</dd>
-      <dt>Cliente</dt><dd>${esc(nome(ces))}</dd><dt>Totale</dt><dd><b>${t(dg, "ImportoTotaleDocumento") ? euro(t(dg, "ImportoTotaleDocumento")) : "—"}</b></dd></dl></div>`;
-  if (righe.length) {
-    const d = { colonne: ["Descrizione", "Quantità", "Prezzo", "Totale", "IVA %"], tipi: { Quantità: "num", Prezzo: "euro", Totale: "euro", "IVA %": "perc" },
-      righe: righe.map((r) => [t(r, "Descrizione"), Number(t(r, "Quantita") || 1), Number(t(r, "PrezzoUnitario")), Number(t(r, "PrezzoTotale")), Number(t(r, "AliquotaIVA"))]) };
-    const w = tabella(d, { compatta: true }); w.style.marginTop = "12px"; out.appendChild(w);
-  }
+  out.innerHTML = `<div class="carica"><span class="spinner"></span> Leggo la fattura e preparo il carico…</div>`;
+  let a;
+  try {
+    const r = await fetch("/api/importa-fattura", { method: "POST", headers: { "Content-Type": "application/octet-stream" }, body: file });
+    a = await r.json();
+    if (!r.ok) throw new Error(a.errore || "errore");
+  } catch (e) { out.innerHTML = `<div class="riquadro errore">${esc(e.message)}</div>`; return; }
+
+  let classi = [];
+  try { classi = (await (await fetch("/api/entita/categorie_prodotti?perPagina=200")).json()).righe.map((r) => `${r[1]} › ${r[2]}`); } catch { /* datalist vuota */ }
+  const f = a.fornitore, d = a.documento;
+  const metodo = a.classificazione === "ia" ? "classificati dall'IA" : "classificati per somiglianza col catalogo";
+  out.innerHTML = `
+    <div class="home-griglia" style="margin-bottom:14px">
+      <div class="riquadro"><h3>${esc(f.ragioneSociale)} ${cella(f.nuovo ? "Fornitore nuovo" : "Fornitore in archivio", "badge").html}</h3>
+        <dl class="dl"><dt>Partita IVA</dt><dd>${esc(f.partitaIva || "—")}</dd><dt>Sede</dt><dd>${esc([f.indirizzo, f.cap, f.citta, f.provincia].filter(Boolean).join(" ") || "—")}</dd></dl></div>
+      <div class="riquadro"><h3>Fattura ${esc(d.numero)} del ${esc(dataIt(d.data))}</h3>
+        <dl class="dl"><dt>Imponibile</dt><dd>${euro(a.totali.imponibile)}</dd><dt>IVA</dt><dd>${euro(a.totali.iva)}</dd><dt>Totale</dt><dd><b>${euro(a.totali.totale)}</b></dd>
+        <dt>Scadenze</dt><dd>${a.scadenze.map((s) => `${dataIt(s.data)} · ${euro(s.importo)}`).join("<br>")}</dd></dl></div>
+    </div>
+    ${a.avvisi.map((x) => `<div class="riquadro errore" style="margin-bottom:10px">${esc(x)}</div>`).join("")}
+    <div class="intestazione"><span><b>${a.riepilogo.nuovi} ${a.riepilogo.nuovi === 1 ? "articolo nuovo" : "articoli nuovi"}</b> (${metodo})
+      · ${a.riepilogo.esistenti} già in catalogo · ${a.riepilogo.nonMagazzino} ${a.riepilogo.nonMagazzino === 1 ? "voce" : "voci"} non a magazzino</span></div>
+    <datalist id="lista-classi">${classi.map((c) => `<option value="${esc(c)}">`).join("")}</datalist>
+    <div class="tabella-wrap" style="max-height:none"><table><thead><tr>
+      <th></th><th>Articolo</th><th class="n">Q.tà</th><th class="n">Acquisto</th><th class="n">Ricarico</th><th class="n">Vendita</th></tr></thead>
+      <tbody>${a.righe.map((r) => {
+        const [et, col] = AZIONI_IMPORT[r.azione];
+        const carica = r.azione === "nuovo" || r.azione === "esistente";
+        const prima = r.articolo ? `<div style="font-size:12px;color:var(--testo-3)">${esc(r.articolo.codice)} · prima: acq ${euro(r.articolo.prezzoAcquisto)}, vend ${euro(r.articolo.prezzoVendita)}</div>` : "";
+        return `<tr data-i="${r.indice}" style="cursor:default">
+          <td>${carica ? `<input type="checkbox" class="imp-incl" checked title="Includi">` : ""}</td>
+          <td class="imp-art"><span class="badge" style="--c:${col}">${et}</span>
+            <div class="imp-descr">${esc(r.descrizione)}</div>${prima}${r.motivo ? `<div style="font-size:12px;color:var(--testo-3)">${esc(r.motivo)}</div>` : ""}
+            ${r.azione === "nuovo" && r.stessoArticoloDi == null ? `<input class="imp-classe" list="lista-classi" value="${esc(`${r.classe} › ${r.sottoclasse}`)}" title="Categoria (classe › sottoclasse)">`
+              : r.classe ? `<div style="font-size:12px;color:var(--testo-3)">${esc(`${r.classe} › ${r.sottoclasse}`)}</div>` : ""}</td>
+          <td class="n">${carica || r.azione === "non_magazzino" ? `${numero(r.quantita)} ${esc(r.um)}` : ""}</td>
+          <td class="n">${r.prezzoAcquisto != null ? euro(r.prezzoAcquisto) : ""}</td>
+          <td class="n imp-ric">${carica ? numero(r.ricarico) + " %" : ""}</td>
+          <td class="n">${carica && r.stessoArticoloDi == null ? `<input class="imp-vend" type="number" step="0.01" min="0" value="${r.prezzoVendita}" data-acq="${r.prezzoAcquisto}">` : ""}</td>
+        </tr>`; }).join("")}</tbody></table></div>
+    <div class="intestazione" style="margin-top:14px">
+      <label>Deposito <select id="imp-deposito">${a.depositi.map((x) => `<option value="${x.id}">${esc(x.codice)} — ${esc(x.nome)}</option>`).join("")}</select></label>
+      <label><input type="checkbox" id="imp-listino" checked> Aggiorna anche il prezzo di vendita degli articoli già in catalogo</label>
+      <span style="flex:1"></span>
+      <button class="btn primario" id="imp-conferma" ${a.duplicato ? "disabled" : ""}>${ico("download")}Carica in magazzino</button>
+    </div><div id="imp-esito"></div>`;
+
+  // il ricarico mostrato segue il prezzo di vendita modificato a mano
+  out.querySelectorAll(".imp-vend").forEach((inp) => inp.oninput = () => {
+    const acq = Number(inp.dataset.acq), v = Number(inp.value), cellaRic = inp.closest("tr").querySelector(".imp-ric");
+    const p = acq > 0 ? (v / acq - 1) * 100 : 0;
+    cellaRic.textContent = numero(Math.round(p * 10) / 10) + " %";
+    cellaRic.style.color = p < 20 - 1e-6 || p > 30 + 1e-6 ? "var(--warn)" : "";
+  });
+
+  $("#imp-conferma").onclick = async () => {
+    const modifiche = {};
+    out.querySelectorAll("tbody tr").forEach((tr) => {
+      const m = {}, incl = tr.querySelector(".imp-incl"), v = tr.querySelector(".imp-vend"), c = tr.querySelector(".imp-classe");
+      if (incl && !incl.checked) m.includi = false;
+      if (v) m.prezzoVendita = Number(v.value);
+      if (c) { const [cl, sc] = c.value.split("›").map((s) => s.trim()); if (cl) { m.classe = cl; m.sottoclasse = sc || cl; } }
+      if (Object.keys(m).length) modifiche[tr.dataset.i] = m;
+    });
+    const btn = $("#imp-conferma"); btn.disabled = true;
+    try {
+      const r = await fetch("/api/importa-fattura/conferma", { method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ token: a.token, depositoId: Number($("#imp-deposito").value), aggiornaListino: $("#imp-listino").checked, modifiche }) });
+      const e = await r.json();
+      if (!r.ok) throw new Error(e.errore || "errore");
+      $("#imp-esito").innerHTML = `<div class="riquadro" style="margin-top:12px"><h3>Fattura caricata</h3>
+        <p>${e.nuovi.length} articoli nuovi creati, ${e.aggiornati} aggiornati, ${e.movimenti} carichi in magazzino (${numero(e.pezzi)} pezzi, ${euro(e.valoreCarico)}).
+        ${e.fornitoreNuovo ? "Fornitore aggiunto all'anagrafica. " : ""}Registrate anche la fattura, le scadenze e la prima nota.</p>
+        <div style="display:flex;gap:8px;flex-wrap:wrap"><a class="btn" href="#/e/prodotti">Prodotti</a><a class="btn" href="#/e/movimenti_magazzino">Movimenti magazzino</a>
+        <a class="btn" href="#/e/fatture_fornitore">Fatture da fornitore</a><a class="btn" href="#/e/scadenzario_fornitori">Scadenzario fornitori</a>
+        <a class="btn" href="/api/etichette?q=${encodeURIComponent(e.nuovi[0]?.descrizione?.split(" ")[0] || "")}" target="_blank">${ico("tag")}Etichette</a></div></div>`;
+      btn.textContent = "Caricata ✓";
+    } catch (x) { $("#imp-esito").innerHTML = `<div class="riquadro errore" style="margin-top:12px">${esc(x.message)}</div>`; btn.disabled = false; }
+  };
 }
 
 // ── Chat IA ────────────────────────────────────────────────────────────────────

@@ -17,6 +17,8 @@ import { generaPdfPreventivo } from "../strumenti/pdf-preventivo.mjs";
 import { generaEtichettePdf } from "../strumenti/etichette.mjs";
 import { elencoEntita, menuPerFrontend, dashboard } from "./entita.mjs";
 import { fatturaXml, nomeFileXml } from "./fattura-xml.mjs";
+import { anteprimaImport, confermaImport } from "../strumenti/importa-fattura.mjs";
+import { randomUUID } from "node:crypto";
 import { tmpdir } from "node:os";
 import { unlink } from "node:fs/promises";
 
@@ -358,6 +360,26 @@ function leggiCorpo(req) {
   });
 }
 
+// Corpo binario (file caricati: XML, P7M), con limite più alto del JSON.
+function leggiCorpoBuffer(req, max = 15_000_000) {
+  return new Promise((ok, ko) => {
+    let dim = 0; const pezzi = [];
+    req.on("data", (c) => { dim += c.length; if (dim > max) { ko(Object.assign(new Error("file troppo grande (max 15 MB)"), { stato: 413 })); req.destroy(); return; } pezzi.push(c); });
+    req.on("end", () => ok(Buffer.concat(pezzi)));
+    req.on("error", ko);
+  });
+}
+
+// Anteprime di import in attesa di conferma (token → anteprima), valide 30 minuti.
+const anteprime = new Map();
+function salvaAnteprima(a) {
+  const ora = Date.now();
+  for (const [k, v] of anteprime) if (v.scade < ora) anteprime.delete(k);
+  const token = randomUUID();
+  anteprime.set(token, { a, scade: ora + 30 * 60_000 });
+  return token;
+}
+
 const TIPI = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".mjs": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".json": "application/json", ".svg": "image/svg+xml" };
 
 async function file(req, res) {
@@ -508,6 +530,34 @@ http.createServer(async (req, res) => {
       invia(res, 500, "Errore nella generazione del PDF", "text/plain; charset=utf-8");
     } finally {
       unlink(file).catch(() => {});
+    }
+    return;
+  }
+
+  // ── Import fattura fornitore → magazzino ──────────────────────────────────
+  if (req.method === "POST" && (req.url === "/api/importa-fattura" || req.url === "/api/importa-fattura/conferma")) {
+    const db = gestDbRW();
+    if (!db) { invia(res, 503, { errore: "database non disponibile" }); return; }
+    try {
+      if (req.url === "/api/importa-fattura") {
+        const file = await leggiCorpoBuffer(req);
+        if (!file.length) { invia(res, 400, { errore: "nessun file ricevuto" }); return; }
+        const a = await anteprimaImport(db, file);
+        invia(res, 200, { ...a, token: salvaAnteprima(a) });
+      } else {
+        const dati = JSON.parse(await leggiCorpo(req));
+        const voce = anteprime.get(String(dati.token || ""));
+        if (!voce || voce.scade < Date.now()) { invia(res, 410, { errore: "anteprima scaduta: ricarica il file" }); return; }
+        const esito = confermaImport(db, voce.a, {
+          depositoId: Number(dati.depositoId) || undefined, aggiornaListino: dati.aggiornaListino !== false, modifiche: dati.modifiche || {},
+        });
+        anteprime.delete(dati.token);
+        invia(res, 200, esito);
+      }
+    } catch (e) {
+      if (e.stato) invia(res, e.stato, { errore: e.message });
+      else if (e instanceof SyntaxError) invia(res, 400, { errore: "richiesta non valida" });
+      else { console.error(e); invia(res, 500, { errore: "errore interno durante l'import" }); }
     }
     return;
   }

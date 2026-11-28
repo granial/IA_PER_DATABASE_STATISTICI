@@ -62,6 +62,8 @@ CREATE TABLE IF NOT EXISTS articoli (
   codice_barre TEXT,        -- EAN-13 per il negozio (generato automaticamente)
   marca_id INTEGER,         -- → marche.id
   scorta_minima REAL,       -- sotto questa giacenza l'articolo è da riordinare
+  fornitore_id INTEGER,     -- fornitore abituale (→ fornitori.id), impostato dall'import fatture
+  codice_fornitore TEXT,    -- codice articolo del fornitore, per riconoscerlo alle fatture successive
   -- Prezzi IVA INCLUSA, calcolati automaticamente e arrotondati a 2 decimali.
   -- Sono sempre coerenti con prezzo netto + aliquota_iva: non vanno inseriti a mano.
   prezzo_vendita_ivato  REAL GENERATED ALWAYS AS (ROUND(prezzo_vendita  * (1 + aliquota_iva/100.0), 2)) VIRTUAL,

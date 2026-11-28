@@ -2,6 +2,8 @@
 // Generatore casuale con seme fisso: a ogni rigenerazione i dati sono identici.
 // Le date di eventi, documenti e scadenze sono relative a oggi.
 
+import { UM_SERVIZI } from "./catalogo.mjs";
+
 function mulberry32(seed) {
   return () => {
     seed |= 0; seed = (seed + 0x6d2b79f5) | 0;
@@ -24,7 +26,7 @@ export function popolaGestionale(db) {
   const aziende   = clienti.filter((c) => c.tipo !== "privato");
   const fornitori = db.prepare("SELECT id FROM fornitori").all().map((f) => f.id);
   const vendibili = db.prepare("SELECT id, descrizione, prezzo_vendita, aliquota_iva, unita_misura, classe FROM articoli WHERE prezzo_vendita IS NOT NULL").all();
-  const fisici    = vendibili.filter((a) => !["ora", "mese", "anno", "viaggio"].includes(a.unita_misura));
+  const fisici    = vendibili.filter((a) => !UM_SERVIZI.has(a.unita_misura));
 
   // ── Anagrafiche ────────────────────────────────────────────────────────────
   const insCat = ins("categorie_anagrafiche", ["nome", "tipo", "descrizione"]);
@@ -62,16 +64,18 @@ export function popolaGestionale(db) {
   const insMarca = ins("marche", ["nome", "paese", "sito"]);
   const MARCHE = [["Tecnova", "Italia"], ["Lumina", "Germania"], ["Datacore", "USA"], ["Printex", "Giappone"],
     ["Netlink", "Taiwan"], ["Ergoform", "Italia"], ["Voltra", "Francia"], ["Cleanex", "Italia"],
-    ["Fixall", "Germania"], ["Softwise", "Irlanda"], ["Visiotech", "Corea del Sud"], ["Archiva", "Italia"]];
+    ["Fixall", "Germania"], ["Softwise", "Irlanda"], ["Visiotech", "Corea del Sud"], ["Archiva", "Italia"],
+    ["Telecore", "Svezia"], ["Elettra", "Italia"], ["Securo", "Italia"], ["Climatek", "Giappone"], ["Aroma", "Italia"]];
   for (const [n, p] of MARCHE) insMarca.run(n, p, `www.${n.toLowerCase()}.com`);
   const marcaPerClasse = {
     Informatica: [1, 2, 3, 11], Cancelleria: [4, 12], "Arredo ufficio": [6], Pulizia: [8],
     Ferramenta: [9], Elettronica: [5, 7], Software: [10], Servizi: [], Utenze: [],
+    Telefonia: [13, 5], Elettrico: [14, 7], Sicurezza: [15, 11], Climatizzazione: [16], "Bar e ristoro": [17],
   };
   const updArt = db.prepare("UPDATE articoli SET marca_id = ?, scorta_minima = ? WHERE id = ?");
   for (const a of db.prepare("SELECT id, classe, unita_misura FROM articoli").all()) {
     const marche = marcaPerClasse[a.classe] || [];
-    const fisico = !["ora", "mese", "anno", "viaggio"].includes(a.unita_misura);
+    const fisico = !UM_SERVIZI.has(a.unita_misura);
     updArt.run(marche.length ? pick(marche) : null, fisico ? int(2, 10) : null, a.id);
   }
 
@@ -84,7 +88,8 @@ export function popolaGestionale(db) {
 
   const insUm = ins("unita_misura", ["codice", "descrizione"]);
   [["pz", "Pezzo"], ["conf", "Confezione"], ["risma", "Risma"], ["ora", "Ora"], ["mese", "Mese"], ["anno", "Anno"],
-   ["viaggio", "Viaggio"], ["kg", "Chilogrammo"], ["m", "Metro"], ["lt", "Litro"], ["set", "Set"], ["kit", "Kit"], ["tanica", "Tanica"]]
+   ["viaggio", "Viaggio"], ["kg", "Chilogrammo"], ["m", "Metro"], ["lt", "Litro"], ["set", "Set"], ["kit", "Kit"], ["tanica", "Tanica"],
+   ["matassa", "Matassa"], ["intervento", "Intervento"]]
     .forEach((r) => insUm.run(...r));
 
   const insApp = ins("apparecchi_cliente", ["cliente_id", "marca_id", "modello", "matricola", "data_installazione", "scadenza_garanzia", "ubicazione"]);

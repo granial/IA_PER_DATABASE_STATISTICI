@@ -74,47 +74,41 @@ async function chiediAnthropic({ sistema, utente, formatoJson }) {
   const { default: Anthropic } = await import("@anthropic-ai/sdk");
   const client = new Anthropic();
 
+  // Le istruzioni JSON vanno nel testo: i campi possono essere elenchi o oggetti,
+  // quindi non si forza uno schema rigido "tutto testo".
   const params = {
-    model: "claude-haiku-5-5",
-    max_tokens: 1024,
+    model: process.env.ANTHROPIC_MODEL || "claude-haiku-5-5",
+    max_tokens: 4096,
     system: [
-      { type: "text", text: sistema, cache_control: { type: "ephemeral" } },
+      { type: "text", text: sistemaConJson(sistema, formatoJson), cache_control: { type: "ephemeral" } },
     ],
     messages: [{ role: "user", content: utente }],
   };
 
-  if (formatoJson) {
-    const properties = {};
-    for (const [k, v] of Object.entries(formatoJson)) {
-      properties[k] = { type: ["string", "null"], description: v };
-    }
-    params.output_config = {
-      format: {
-        type: "json_schema",
-        name: "risposta",
-        schema: { type: "object", properties, required: Object.keys(formatoJson) },
-      },
-    };
-  }
-
   const msg = await client.messages.create(params);
-  const testo = msg.content[0]?.text ?? "";
-  const dati  = formatoJson ? JSON.parse(testo) : undefined;
-  return { testo, dati, backend: "anthropic" };
+  const testo = msg.content.filter((b) => b.type === "text").map((b) => b.text).join("");
+  return { testo, dati: formatoJson ? estraiJson(testo) : undefined, backend: "anthropic" };
 }
 
 // ── Backend Ollama ────────────────────────────────────────────────────────────
 
-async function chiediOllama({ sistema, utente, formatoJson }) {
-  // Se richiesto JSON, aggiungi istruzioni esplicite al sistema
-  let sistemaEff = sistema;
-  if (formatoJson) {
-    const campi = Object.entries(formatoJson)
-      .map(([k, v]) => `  "${k}": ${v}`)
-      .join(",\n");
-    sistemaEff +=
-      `\n\nRispondi ESCLUSIVAMENTE con un oggetto JSON valido (nessun testo fuori dalle graffe):\n{\n${campi}\n}`;
+function sistemaConJson(sistema, formatoJson) {
+  if (!formatoJson) return sistema;
+  const campi = Object.entries(formatoJson).map(([k, v]) => `  "${k}": ${v}`).join(",\n");
+  return `${sistema}\n\nRispondi ESCLUSIVAMENTE con un oggetto JSON valido (nessun testo fuori dalle graffe):\n{\n${campi}\n}`;
+}
+
+function estraiJson(testo) {
+  try {
+    const match = testo.match(/\{[\s\S]*\}/); // tollera testo prima/dopo le graffe
+    return JSON.parse(match ? match[0] : testo);
+  } catch {
+    return { _parse_error: testo };
   }
+}
+
+async function chiediOllama({ sistema, utente, formatoJson }) {
+  const sistemaEff = sistemaConJson(sistema, formatoJson);
 
   const r = await fetch(`${OLLAMA_HOST}/api/chat`, {
     method: "POST",
@@ -138,17 +132,5 @@ async function chiediOllama({ sistema, utente, formatoJson }) {
 
   const data  = await r.json();
   const testo = data.message?.content ?? "";
-
-  let dati;
-  if (formatoJson) {
-    try {
-      // Estrai JSON anche se il modello ha aggiunto testo fuori
-      const match = testo.match(/\{[\s\S]*\}/);
-      dati = JSON.parse(match ? match[0] : testo);
-    } catch {
-      dati = { _parse_error: testo };
-    }
-  }
-
-  return { testo, dati, backend: "ollama" };
+  return { testo, dati: formatoJson ? estraiJson(testo) : undefined, backend: "ollama" };
 }

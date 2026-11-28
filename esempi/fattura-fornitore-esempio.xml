@@ -1,0 +1,99 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<p:FatturaElettronica versione="FPR12" xmlns:p="http://ivaservizi.agenziaentrate.gov.it/docs/xsd/fatture/v1.2">
+  <FatturaElettronicaHeader>
+    <DatiTrasmissione>
+      <IdTrasmittente><IdPaese>IT</IdPaese><IdCodice>01122334455</IdCodice></IdTrasmittente>
+      <ProgressivoInvio>00042</ProgressivoInvio>
+      <FormatoTrasmissione>FPR12</FormatoTrasmissione>
+      <CodiceDestinatario>0000000</CodiceDestinatario>
+    </DatiTrasmissione>
+    <CedentePrestatore>
+      <DatiAnagrafici>
+        <IdFiscaleIVA><IdPaese>IT</IdPaese><IdCodice>01122334455</IdCodice></IdFiscaleIVA>
+        <Anagrafica><Denominazione>Distribuzione Informatica Nord SRL</Denominazione></Anagrafica>
+        <RegimeFiscale>RF01</RegimeFiscale>
+      </DatiAnagrafici>
+      <Sede><Indirizzo>Via dei Mille</Indirizzo><NumeroCivico>24</NumeroCivico><CAP>24121</CAP><Comune>Bergamo</Comune><Provincia>BG</Provincia><Nazione>IT</Nazione></Sede>
+      <Contatti><Telefono>035 123456</Telefono><Email>amministrazione@distribuzionenord.it</Email></Contatti>
+    </CedentePrestatore>
+    <CessionarioCommittente>
+      <DatiAnagrafici>
+        <IdFiscaleIVA><IdPaese>IT</IdPaese><IdCodice>00000000000</IdCodice></IdFiscaleIVA>
+        <Anagrafica><Denominazione>La Mia Azienda SRL</Denominazione></Anagrafica>
+      </DatiAnagrafici>
+      <Sede><Indirizzo>Via Example 1</Indirizzo><CAP>20100</CAP><Comune>Milano</Comune><Provincia>MI</Provincia><Nazione>IT</Nazione></Sede>
+    </CessionarioCommittente>
+  </FatturaElettronicaHeader>
+  <FatturaElettronicaBody>
+    <DatiGenerali>
+      <DatiGeneraliDocumento>
+        <TipoDocumento>TD01</TipoDocumento>
+        <Divisa>EUR</Divisa>
+        <Data>2026-11-25</Data>
+        <Numero>DIN/2026/1187</Numero>
+        <ImportoTotaleDocumento>4021.85</ImportoTotaleDocumento>
+      </DatiGeneraliDocumento>
+    </DatiGenerali>
+    <DatiBeniServizi>
+      <DettaglioLinee>
+        <NumeroLinea>1</NumeroLinea>
+        <CodiceArticolo><CodiceTipo>CODFORN</CodiceTipo><CodiceValore>NB-450G10-I5</CodiceValore></CodiceArticolo>
+        <Descrizione>Notebook ProLine 450 15.6" Intel i5 16GB SSD 512GB Windows 11 Pro</Descrizione>
+        <Quantita>4.00</Quantita><UnitaMisura>PZ</UnitaMisura>
+        <PrezzoUnitario>612.00</PrezzoUnitario><PrezzoTotale>2448.00</PrezzoTotale><AliquotaIVA>22.00</AliquotaIVA>
+      </DettaglioLinee>
+      <DettaglioLinee>
+        <NumeroLinea>2</NumeroLinea>
+        <CodiceArticolo><CodiceTipo>CODFORN</CodiceTipo><CodiceValore>MS-WL-ERGO</CodiceValore></CodiceArticolo>
+        <CodiceArticolo><CodiceTipo>EAN</CodiceTipo><CodiceValore>8001234567897</CodiceValore></CodiceArticolo>
+        <Descrizione>Mouse wireless ergonomico verticale ricaricabile</Descrizione>
+        <Quantita>10.00</Quantita><UnitaMisura>PZ</UnitaMisura>
+        <PrezzoUnitario>19.50</PrezzoUnitario><PrezzoTotale>195.00</PrezzoTotale><AliquotaIVA>22.00</AliquotaIVA>
+      </DettaglioLinee>
+      <DettaglioLinee>
+        <NumeroLinea>3</NumeroLinea>
+        <Descrizione>Carta A4 80gr 500 fogli</Descrizione>
+        <Quantita>50.00</Quantita><UnitaMisura>RS</UnitaMisura>
+        <PrezzoUnitario>4.60</PrezzoUnitario><PrezzoTotale>230.00</PrezzoTotale><AliquotaIVA>22.00</AliquotaIVA>
+      </DettaglioLinee>
+      <DettaglioLinee>
+        <NumeroLinea>4</NumeroLinea>
+        <CodiceArticolo><CodiceTipo>CODFORN</CodiceTipo><CodiceValore>SW-24P-POE</CodiceValore></CodiceArticolo>
+        <Descrizione>Switch 24 porte gigabit PoE+ gestito con 4 porte SFP</Descrizione>
+        <Quantita>1.00</Quantita><UnitaMisura>NR</UnitaMisura>
+        <PrezzoUnitario>389.00</PrezzoUnitario>
+        <ScontoMaggiorazione><Tipo>SC</Tipo><Percentuale>10.00</Percentuale></ScontoMaggiorazione>
+        <PrezzoTotale>350.10</PrezzoTotale><AliquotaIVA>22.00</AliquotaIVA>
+      </DettaglioLinee>
+      <DettaglioLinee>
+        <NumeroLinea>5</NumeroLinea>
+        <CodiceArticolo><CodiceTipo>CODFORN</CodiceTipo><CodiceValore>CV-C6-3M</CodiceValore></CodiceArticolo>
+        <Descrizione>Cavo patch Cat6 UTP 3 metri grigio</Descrizione>
+        <Quantita>30.00</Quantita><UnitaMisura>PZ</UnitaMisura>
+        <PrezzoUnitario>1.85</PrezzoUnitario><PrezzoTotale>55.50</PrezzoTotale><AliquotaIVA>22.00</AliquotaIVA>
+      </DettaglioLinee>
+      <DettaglioLinee>
+        <NumeroLinea>6</NumeroLinea>
+        <Descrizione>Spese di trasporto</Descrizione>
+        <Quantita>1.00</Quantita>
+        <PrezzoUnitario>18.00</PrezzoUnitario><PrezzoTotale>18.00</PrezzoTotale><AliquotaIVA>22.00</AliquotaIVA>
+      </DettaglioLinee>
+      <DettaglioLinee>
+        <NumeroLinea>7</NumeroLinea>
+        <Descrizione>Rif. vostro ordine n. 553 del 18/11/2026</Descrizione>
+        <PrezzoUnitario>0.00</PrezzoUnitario><PrezzoTotale>0.00</PrezzoTotale><AliquotaIVA>22.00</AliquotaIVA>
+      </DettaglioLinee>
+      <DatiRiepilogo>
+        <AliquotaIVA>22.00</AliquotaIVA>
+        <ImponibileImporto>3296.60</ImponibileImporto>
+        <Imposta>725.25</Imposta>
+        <EsigibilitaIVA>I</EsigibilitaIVA>
+      </DatiRiepilogo>
+    </DatiBeniServizi>
+    <DatiPagamento>
+      <CondizioniPagamento>TP01</CondizioniPagamento>
+      <DettaglioPagamento><ModalitaPagamento>MP05</ModalitaPagamento><DataScadenzaPagamento>2026-12-31</DataScadenzaPagamento><ImportoPagamento>2010.93</ImportoPagamento></DettaglioPagamento>
+      <DettaglioPagamento><ModalitaPagamento>MP05</ModalitaPagamento><DataScadenzaPagamento>2027-01-31</DataScadenzaPagamento><ImportoPagamento>2010.92</ImportoPagamento></DettaglioPagamento>
+    </DatiPagamento>
+  </FatturaElettronicaBody>
+</p:FatturaElettronica>
