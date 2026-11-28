@@ -26,8 +26,8 @@ const STOP_IT = new Set([
   "come","quando","dove","perché","anche","già","poi","più","meno","tutto"
 ]);
 
-function tokenizza(testo) {
-  return testo
+export function tokenizza(testo) {
+  return String(testo || "")
     .trim()
     .split(/\s+/)
     .map(t => t.toLowerCase().replace(/[^a-zàáèéìíòóùú0-9]/gi, ""))
@@ -81,6 +81,33 @@ export function cercaArticoli(db, testo, { limite = 10 } = {}) {
     LIMIT ?
   `).all(...valori);
   return like;
+}
+
+// ── Scelta del singolo articolo migliore (preventivi, ordini) ────────────────
+// La ricerca FTS ordina per pertinenza testuale, che non basta: "notebook" trova
+// anche "Alimentatore universale notebook". Qui si rivalutano i candidati:
+//  +2 se la descrizione INIZIA con la prima parola cercata (il sostantivo principale)
+//  +1 per ogni parola cercata presente nel prodotto
+//  +0.5 per ogni altra parola del messaggio originale presente (es. "i7" perso dal modello)
+export function scegliArticolo(db, testo, { messaggio = "" } = {}) {
+  const candidati = cercaArticoli(db, testo, { limite: 25 }).filter((a) => a.prezzo_vendita != null);
+  if (candidati.length <= 1) return candidati[0] || null;
+  const q = tokenizza(testo);
+  const extra = tokenizza(messaggio).filter((t) => !q.includes(t) && !/^(preventiv|offert|quotazion)/.test(t));
+  const norm = (s) => String(s || "").toLowerCase();
+  let migliore = null, best = -Infinity;
+  candidati.forEach((a, pos) => {
+    const descr = norm(a.descrizione);
+    const tutto = descr + " " + norm(a.parole_chiave) + " " + norm(a.sottoclasse);
+    let s = 0;
+    if (q[0] && descr.startsWith(q[0])) s += 2;
+    if (q.length > 1 && descr.startsWith(q.join(" "))) s += 1; // "carta a4" → "Carta A4 80gr", non "Carta fotografica A4"
+    for (const t of q) if (tutto.includes(t)) s += 1;
+    for (const t of extra) if (descr.includes(t)) s += 0.5;
+    s -= pos * 0.001; // a parità, conta l'ordine di pertinenza FTS
+    if (s > best) { best = s; migliore = a; }
+  });
+  return migliore;
 }
 
 // ── Ricerca fornitori ─────────────────────────────────────────────────────────

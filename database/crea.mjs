@@ -26,6 +26,7 @@ preparaDir(dbPath);
 const db = new Database(dbPath);
 const schema = readFileSync(path.join(RADICE_DB, "database/schema.sql"), "utf8");
 db.exec(schema);
+db.exec(readFileSync(path.join(RADICE_DB, "database/schema-gestionale.sql"), "utf8"));
 console.log("Schema creato.");
 
 // ── Fornitori ─────────────────────────────────────────────────────────────────
@@ -551,6 +552,12 @@ const fattAgoId = db.prepare(
 ).get()?.id;
 insNC.run("NC-2024-002", 6, fattAgoId ?? null, "2024-08-30", 150.00, 33.00, 183.00, "Servizio parziale agosto per chiusura aziendale");
 console.log("2 note di credito inserite.");
+
+// ── Gestionale esteso (anagrafiche, eventi, contratti, magazzino, documenti, ──
+//    prima nota, scadenze, ticket, statistiche) ────────────────────────────────
+const { popolaGestionale } = await import("./seed-gestionale.mjs");
+popolaGestionale(db);
+console.log("Gestionale esteso popolato.");
 
 // ── Riepilogo ─────────────────────────────────────────────────────────────────
 const totForn  = db.prepare("SELECT COUNT(*) AS n FROM fornitori").get().n;

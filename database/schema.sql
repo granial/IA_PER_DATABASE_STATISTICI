@@ -60,6 +60,8 @@ CREATE TABLE IF NOT EXISTS articoli (
   prezzo_vendita REAL,      -- prezzo di listino NETTO (ciclo attivo)
   prezzo_acquisto REAL,     -- prezzo di acquisto NETTO (ciclo passivo)
   codice_barre TEXT,        -- EAN-13 per il negozio (generato automaticamente)
+  marca_id INTEGER,         -- → marche.id
+  scorta_minima REAL,       -- sotto questa giacenza l'articolo è da riordinare
   -- Prezzi IVA INCLUSA, calcolati automaticamente e arrotondati a 2 decimali.
   -- Sono sempre coerenti con prezzo netto + aliquota_iva: non vanno inseriti a mano.
   prezzo_vendita_ivato  REAL GENERATED ALWAYS AS (ROUND(prezzo_vendita  * (1 + aliquota_iva/100.0), 2)) VIRTUAL,

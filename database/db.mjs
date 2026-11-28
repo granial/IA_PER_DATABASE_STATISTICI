@@ -56,6 +56,46 @@ righe_fattura(id, fattura_id→fatture.id, articolo_id→articoli.id, descrizion
 note_credito(id, numero, fornitore_id→fornitori.id, fattura_riferimento_id→fatture.id,
   data, imponibile, totale_iva, totale, motivo)
 
+-- ANAGRAFICHE ESTESE --
+tecnici(id, nome, cognome, specializzazione, telefono, email, costo_orario)
+vettori(id, ragione_sociale, citta, tipo_servizio)   agenti(id, nome, cognome, zona, provvigione_perc)
+marche(id, nome, paese)   articoli.marca_id→marche.id, articoli.scorta_minima
+apparecchi_cliente(id, cliente_id→clienti.id, marca_id, modello, matricola, data_installazione, scadenza_garanzia, ubicazione)
+
+-- EVENTI --
+interventi(id, numero, data, ora, durata_min, cliente_id, tecnico_id, apparecchio_id, commessa_id,
+  tipo_evento_id→tipi_evento.id, categoria_evento_id→categorie_evento.id, stato_evento_id→stati_evento.id, descrizione, esito)
+stati_evento(id, nome['Da pianificare'|'Pianificato'|'In corso'|'Completato'|'Annullato'], chiuso)
+commesse(id, codice, cliente_id, descrizione, data_inizio, data_fine_prevista, budget, stato)
+ferie(id, tecnico_id, tipo, data_inizio, data_fine, approvato)
+
+-- CONTRATTI --
+contratti(id, numero, cliente_id, pacchetto_id→pacchetti.id, data_inizio, data_fine, importo,
+  stato_id→stati_contratto.id['Attivo'|'In scadenza'|'Scaduto'|'Disdetto'|'Bozza'], stato_fatturazione_id, rinnovo_automatico)
+pacchetti(id, nome, ore_incluse, interventi_inclusi, durata_mesi, prezzo)
+
+-- MAGAZZINO --
+depositi(id, codice, nome, citta)   causali_trasporto(id, codice, descrizione, segno[+1 carico,-1 scarico])
+movimenti_magazzino(id, data, articolo_id, deposito_id, causale_id, quantita[già con segno])
+-- giacenza di un articolo = SUM(movimenti_magazzino.quantita) per articolo_id
+
+-- DOCUMENTI DI VENDITA (ciclo attivo) --
+documenti(id, tipo['offerta'|'ordine_cliente'|'ddt_cliente'|'ddt_da_cliente'|'proforma'|'fattura_cliente'|
+  'nota_credito_cliente'|'autofattura'|'corrispettivo'|'ddt_a_fornitore'], numero, data, cliente_id, fornitore_id,
+  imponibile, iva, totale, stato, agente_id→agenti.id, condizione_pagamento_id, da_fatturare)
+righe_documento(id, documento_id→documenti.id, articolo_id, descrizione, quantita, prezzo_unitario, aliquota_iva, imponibile)
+-- "fatturato" / "vendite" = documenti tipo 'fattura_cliente' (+ 'nota_credito_cliente', importi negativi)
+
+-- CONTABILITÀ E SCADENZE --
+piano_conti(id, codice, descrizione, tipo['attivo'|'passivo'|'costo'|'ricavo'])
+movimenti_contabili(id, data, causale_id, conto_id→piano_conti.id, descrizione, dare, avere)
+scadenze(id, tipo['cliente'|'fornitore'], cliente_id, fornitore_id, documento_rif, data_scadenza, importo, pagato[0/1], modalita)
+condizioni_pagamento(id, codice, descrizione, rate, giorni, modalita)
+
+-- TICKET --
+ticket(id, numero, cliente_id, oggetto, priorita, stato_id→stati_ticket.id, tecnico_id, canale, aperto_il, chiuso_il)
+stati_ticket(id, nome, chiuso[0/1])
+
 -- UTILITÀ SQLITE --
 strftime('%Y', col)        → anno '2024'
 strftime('%m', col)        → mese '01'...'12'

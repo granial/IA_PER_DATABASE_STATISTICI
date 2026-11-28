@@ -20,7 +20,7 @@ import path from "node:path";
 import os from "node:os";
 import { percorsoDb } from "../database/db.mjs";
 import { chiediLlm } from "../database/llm.mjs";
-import { cercaArticoli, cercaCliente } from "../strumenti/cerca.mjs";
+import { scegliArticolo, cercaCliente } from "../strumenti/cerca.mjs";
 import { creaPreventivo, getPreventivo, aggiornaStato } from "../strumenti/preventivo.mjs";
 import { generaPdfPreventivo } from "../strumenti/pdf-preventivo.mjs";
 
@@ -94,15 +94,13 @@ async function interpreta(testo) {
 }
 
 // ── Costruzione del preventivo dagli elementi riconosciuti ──────────────────
-function risolviRighe(richieste) {
+function risolviRighe(richieste, messaggio) {
   const righe = [], problemi = [];
-  for (const req of richieste || []) {
-    const testo = String(req.articolo || "").trim();
+  for (const req of Array.isArray(richieste) ? richieste : []) {
+    const testo = String(req?.articolo || "").trim();
     if (!testo) continue;
-    const trovati = cercaArticoli(db, testo, { limite: 1 });
-    if (!trovati.length) { problemi.push(`Nessun articolo per "${testo}"`); continue; }
-    const a = trovati[0];
-    if (a.prezzo_vendita == null) { problemi.push(`"${a.descrizione}" non ha un prezzo di vendita`); continue; }
+    const a = scegliArticolo(db, testo, { messaggio });
+    if (!a) { problemi.push(`Nessun articolo con prezzo per "${testo}"`); continue; }
     righe.push({
       articoloId: a.id,
       descrizione: a.descrizione,
@@ -167,7 +165,7 @@ async function gestisciMessaggio(m) {
     if (cl.length) cliente = { id: cl[0].id, nome: cl[0].ragione_sociale };
   }
 
-  const { righe, problemi } = risolviRighe(intent.righe);
+  const { righe, problemi } = risolviRighe(intent.righe, testo);
   if (!righe.length) {
     await msg(chatId, "Non ho trovato articoli validi.\n" + (problemi.join("\n") || "Riprova specificando i prodotti."));
     return;

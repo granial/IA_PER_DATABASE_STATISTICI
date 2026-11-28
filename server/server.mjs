@@ -11,10 +11,12 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { percorsoDb, schemaPerLlm } from "../database/db.mjs";
 import { chiediLlm } from "../database/llm.mjs";
-import { cercaArticoli, cercaCliente } from "../strumenti/cerca.mjs";
+import { scegliArticolo, cercaCliente } from "../strumenti/cerca.mjs";
 import { creaPreventivo, getPreventivo, aggiornaStato } from "../strumenti/preventivo.mjs";
 import { generaPdfPreventivo } from "../strumenti/pdf-preventivo.mjs";
 import { generaEtichettePdf } from "../strumenti/etichette.mjs";
+import { elencoEntita, menuPerFrontend, dashboard } from "./entita.mjs";
+import { fatturaXml, nomeFileXml } from "./fattura-xml.mjs";
 import { tmpdir } from "node:os";
 import { unlink } from "node:fs/promises";
 
@@ -28,7 +30,7 @@ try {
 const qui = path.dirname(fileURLToPath(import.meta.url));
 const radice = path.resolve(qui, "..");
 const PORTA = Number(process.env.PORT || 8787);
-const CARTELLE_PUBBLICHE = ["demo", "widget"];
+const CARTELLE_PUBBLICHE = ["app", "demo", "widget"];
 const MAX_CORPO = 300_000; // byte
 const DATI = process.env.AG_DATI || path.join(qui, "dati");
 
@@ -253,8 +255,9 @@ Rispondi SOLO con JSON:
   "note": eventuali note o null
 }
 - Se la quantità non è indicata, usa 1.
-- "articolo" contiene SOLO le parole chiave del prodotto (es. "monitor", "pc desktop"),
-  senza quantità né nome del cliente.
+- "articolo" contiene il prodotto CON tutte le sue caratteristiche citate (es. "notebook i7",
+  "monitor 27", "carta a4", "ssd 512gb"), senza quantità né nome del cliente.
+  Non togliere mai sigle o caratteristiche come i7, 27", 512GB, A4.
 - Non inventare prodotti o clienti non citati.`;
 
 async function interpretaPreventivo(messaggio) {
@@ -272,15 +275,13 @@ async function interpretaPreventivo(messaggio) {
 }
 
 // Risolve le righe richieste in articoli reali del DB (prezzi dal listino).
-function risolviRighePreventivo(db, richieste) {
+function risolviRighePreventivo(db, richieste, messaggio) {
   const righe = [], problemi = [];
-  for (const req of richieste || []) {
-    const testo = String(req.articolo || "").trim();
+  for (const req of Array.isArray(richieste) ? richieste : []) {
+    const testo = String(req?.articolo || "").trim();
     if (!testo) continue;
-    const trovati = cercaArticoli(db, testo, { limite: 1 });
-    if (!trovati.length) { problemi.push(`Nessun articolo trovato per "${testo}"`); continue; }
-    const a = trovati[0];
-    if (a.prezzo_vendita == null) { problemi.push(`"${a.descrizione}" non ha un prezzo di vendita a listino`); continue; }
+    const a = scegliArticolo(db, testo, { messaggio });
+    if (!a) { problemi.push(`Nessun articolo con prezzo di vendita trovato per "${testo}"`); continue; }
     righe.push({
       articoloId: a.id, descrizione: a.descrizione,
       quantita: Number(req.quantita) || 1,
@@ -345,11 +346,11 @@ function leggiCorpo(req) {
   });
 }
 
-const TIPI = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".json": "application/json" };
+const TIPI = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".mjs": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".json": "application/json", ".svg": "image/svg+xml" };
 
 async function file(req, res) {
   const url = new URL(req.url, "http://localhost");
-  if (url.pathname === "/") { res.writeHead(302, { Location: "/demo/app.html" }); res.end(); return; }
+  if (url.pathname === "/") { res.writeHead(302, { Location: "/app/index.html" }); res.end(); return; }
   const percorso = path.normalize(path.join(radice, decodeURIComponent(url.pathname)));
   const relativo = path.relative(radice, percorso);
   if (relativo.startsWith("..") || !CARTELLE_PUBBLICHE.includes(relativo.split(path.sep)[0])) {
@@ -443,7 +444,7 @@ http.createServer(async (req, res) => {
         const cl = cercaCliente(db, intent.cliente, { limite: 1 });
         if (cl.length) cliente = { id: cl[0].id, nome: cl[0].ragione_sociale };
       }
-      const { righe, problemi } = risolviRighePreventivo(db, intent.righe);
+      const { righe, problemi } = risolviRighePreventivo(db, intent.righe, messaggio);
       if (!righe.length) {
         invia(res, 200, { preventivo: null, motivo: "nessun_articolo", problemi });
         return;
@@ -497,6 +498,36 @@ http.createServer(async (req, res) => {
       unlink(file).catch(() => {});
     }
     return;
+  }
+
+  // ── Gestionale: menu, sezioni, dashboard, export XML ──────────────────────
+  if (req.method === "GET" && req.url.startsWith("/api/")) {
+    const u = new URL(req.url, "http://localhost");
+    const sezione = u.pathname.match(/^\/api\/entita\/([a-z_]+)$/);
+    if (u.pathname === "/api/menu" || sezione || u.pathname === "/api/dashboard" || u.pathname === "/api/fattura-xml") {
+      if (u.pathname === "/api/menu") { invia(res, 200, menuPerFrontend()); return; }
+      const db = gestDb();
+      if (!db) { invia(res, 503, { errore: "database non disponibile: esegui 'npm run crea-db'" }); return; }
+      try {
+        if (sezione) {
+          invia(res, 200, elencoEntita(db, sezione[1], {
+            q: u.searchParams.get("q") || "", pagina: u.searchParams.get("pagina"), perPagina: u.searchParams.get("perPagina"),
+          }));
+        } else if (u.pathname === "/api/dashboard") {
+          invia(res, 200, dashboard(db));
+        } else {
+          const id = Number(u.searchParams.get("id"));
+          const xml = id ? fatturaXml(db, id) : null;
+          if (!xml) { invia(res, 404, "Documento non trovato", "text/plain; charset=utf-8"); return; }
+          res.writeHead(200, { "Content-Type": "application/xml; charset=utf-8", "Content-Disposition": `attachment; filename="${nomeFileXml(id)}"`, "Cache-Control": "no-store" });
+          res.end(xml);
+        }
+      } catch (e) {
+        if (e.stato) invia(res, e.stato, { errore: e.message });
+        else { console.error(e); invia(res, 500, { errore: "errore interno" }); }
+      }
+      return;
+    }
   }
 
   // Etichette prodotto con codice a barre (PDF da stampare):
