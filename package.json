@@ -17,6 +17,7 @@
   "dependencies": {
     "@anthropic-ai/sdk": "^1.14.0",
     "better-sqlite3": "^13.2.0",
+    "bwip-js": "^4.5.1",
     "pdfkit": "^0.15.2"
   }
 }

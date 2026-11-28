@@ -26,37 +26,44 @@ const STOP_IT = new Set([
   "come","quando","dove","perché","anche","già","poi","più","meno","tutto"
 ]);
 
-function ftsQuery(testo) {
-  // Rimuove stop words, usa prefix match (*) e logica OR: basta 1 parola
-  const token = testo
+function tokenizza(testo) {
+  return testo
     .trim()
     .split(/\s+/)
     .map(t => t.toLowerCase().replace(/[^a-zàáèéìíòóùú0-9]/gi, ""))
     .filter(t => t.length > 1 && !STOP_IT.has(t));
+}
+
+// Query FTS: `join` = " AND " (tutte le parole, più preciso) o " OR " (basta una, più permissivo)
+function ftsQuery(testo, join = " OR ") {
+  const token = tokenizza(testo);
   if (!token.length) return null;
-  return token.map(t => `"${t}"*`).join(" OR ");
+  return token.map(t => `"${t}"*`).join(join);
 }
 
 // ── Ricerca articoli ──────────────────────────────────────────────────────────
 export function cercaArticoli(db, testo, { limite = 10 } = {}) {
   if (!testo?.trim()) return [];
 
-  // 1. FTS5 — veloce, gestisce diacritici (remove_diacritics 1 nello schema)
-  try {
-    const qfts = ftsQuery(testo);
-    if (!qfts) return [];
-    const fts = db.prepare(`
-      SELECT a.id, a.codice, a.descrizione, a.categoria, a.unita_misura,
-             a.aliquota_iva, a.prezzo_vendita, a.parole_chiave,
-             'fts' AS metodo
-      FROM articoli_fts f
-      JOIN articoli a ON a.id = f.rowid
-      WHERE articoli_fts MATCH ? AND a.attivo = 1
-      ORDER BY rank
-      LIMIT ?
-    `).all(qfts, limite);
-    if (fts.length) return fts;
-  } catch { /* query FTS malformata, vai al fallback */ }
+  // 1. FTS5 — prima AND (tutte le parole, più preciso), poi OR (basta una)
+  const stmtFts = db.prepare(`
+    SELECT a.id, a.codice, a.descrizione, a.categoria, a.classe, a.sottoclasse,
+           a.unita_misura, a.aliquota_iva, a.prezzo_vendita, a.prezzo_acquisto,
+           a.codice_barre, a.parole_chiave, 'fts' AS metodo
+    FROM articoli_fts f
+    JOIN articoli a ON a.id = f.rowid
+    WHERE articoli_fts MATCH ? AND a.attivo = 1
+    ORDER BY rank
+    LIMIT ?
+  `);
+  for (const join of [" AND ", " OR "]) {
+    try {
+      const q = ftsQuery(testo, join);
+      if (!q) return [];
+      const fts = stmtFts.all(q, limite);
+      if (fts.length) return fts;
+    } catch { /* query FTS malformata, prova il join successivo o il fallback */ }
+  }
 
   // 2. LIKE — fallback: cerca ogni parola in descrizione o parole_chiave
   const parole = testo.trim().split(/\s+/).filter(Boolean);
@@ -80,21 +87,24 @@ export function cercaArticoli(db, testo, { limite = 10 } = {}) {
 export function cercaFornitore(db, testo, { limite = 5 } = {}) {
   if (!testo?.trim()) return [];
 
-  try {
-    const qfts = ftsQuery(testo);
-    if (!qfts) return [];
-    const fts = db.prepare(`
-      SELECT f.id, f.ragione_sociale, f.partita_iva, f.citta, f.provincia,
-             f.categoria, f.telefono, f.email, f.parole_chiave,
-             'fts' AS metodo
-      FROM fornitori_fts ff
-      JOIN fornitori f ON f.id = ff.rowid
-      WHERE fornitori_fts MATCH ? AND f.attivo = 1
-      ORDER BY rank
-      LIMIT ?
-    `).all(qfts, limite);
-    if (fts.length) return fts;
-  } catch {}
+  const stmtFts = db.prepare(`
+    SELECT f.id, f.ragione_sociale, f.partita_iva, f.citta, f.provincia,
+           f.categoria, f.telefono, f.email, f.parole_chiave,
+           'fts' AS metodo
+    FROM fornitori_fts ff
+    JOIN fornitori f ON f.id = ff.rowid
+    WHERE fornitori_fts MATCH ? AND f.attivo = 1
+    ORDER BY rank
+    LIMIT ?
+  `);
+  for (const join of [" AND ", " OR "]) {
+    try {
+      const q = ftsQuery(testo, join);
+      if (!q) return [];
+      const fts = stmtFts.all(q, limite);
+      if (fts.length) return fts;
+    } catch {}
+  }
 
   const parole = testo.trim().split(/\s+/).filter(Boolean);
   const cond = parole.map(() =>
@@ -116,21 +126,24 @@ export function cercaFornitore(db, testo, { limite = 5 } = {}) {
 export function cercaCliente(db, testo, { limite = 5 } = {}) {
   if (!testo?.trim()) return [];
 
-  try {
-    const qfts = ftsQuery(testo);
-    if (!qfts) return [];
-    const fts = db.prepare(`
-      SELECT c.id, c.ragione_sociale, c.partita_iva, c.citta, c.tipo,
-             c.telefono, c.email, c.parole_chiave,
-             'fts' AS metodo
-      FROM clienti_fts cf
-      JOIN clienti c ON c.id = cf.rowid
-      WHERE clienti_fts MATCH ? AND c.attivo = 1
-      ORDER BY rank
-      LIMIT ?
-    `).all(qfts, limite);
-    if (fts.length) return fts;
-  } catch {}
+  const stmtFts = db.prepare(`
+    SELECT c.id, c.ragione_sociale, c.partita_iva, c.citta, c.tipo,
+           c.telefono, c.email, c.parole_chiave,
+           'fts' AS metodo
+    FROM clienti_fts cf
+    JOIN clienti c ON c.id = cf.rowid
+    WHERE clienti_fts MATCH ? AND c.attivo = 1
+    ORDER BY rank
+    LIMIT ?
+  `);
+  for (const join of [" AND ", " OR "]) {
+    try {
+      const q = ftsQuery(testo, join);
+      if (!q) return [];
+      const fts = stmtFts.all(q, limite);
+      if (fts.length) return fts;
+    } catch {}
+  }
 
   const parole = testo.trim().split(/\s+/).filter(Boolean);
   const cond = parole.map(() =>

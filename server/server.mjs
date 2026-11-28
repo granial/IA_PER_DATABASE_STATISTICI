@@ -14,6 +14,7 @@ import { chiediLlm } from "../database/llm.mjs";
 import { cercaArticoli, cercaCliente } from "../strumenti/cerca.mjs";
 import { creaPreventivo, getPreventivo, aggiornaStato } from "../strumenti/preventivo.mjs";
 import { generaPdfPreventivo } from "../strumenti/pdf-preventivo.mjs";
+import { generaEtichettePdf } from "../strumenti/etichette.mjs";
 import { tmpdir } from "node:os";
 import { unlink } from "node:fs/promises";
 
@@ -190,7 +191,27 @@ PREZZI — distingui SEMPRE acquisto e vendita in base al verbo della domanda:
     → prezzo_vendita (netto) oppure prezzo_vendita_ivato (IVA inclusa)
 - "IVA inclusa / ivato / al lordo" → colonne *_ivato (NON moltiplicare a mano per l'IVA)
 - "netto / imponibile" → prezzo_vendita, prezzo_acquisto
-- "margine / guadagno" per unità → margine_unitario`;
+- "margine / guadagno" per unità → margine_unitario
+
+CLASSI E RICERCA PRODOTTI INTELLIGENTE:
+- Le colonne classe e sottoclasse raggruppano i prodotti (es. classe 'Informatica',
+  sottoclasse 'Monitor'). Per "mostrami i monitor / le stampanti / i notebook" filtra su
+  sottoclasse o descrizione:
+    WHERE LOWER(sottoclasse) LIKE '%monitor%' OR LOWER(descrizione) LIKE '%monitor%'
+  e mostra codice, descrizione, prezzo_vendita (ORDER BY prezzo_vendita).
+- "il più economico / che costa meno / il più conveniente" → ORDER BY prezzo_vendita ASC LIMIT 1
+- "il più caro / costoso" → ORDER BY prezzo_vendita DESC LIMIT 1
+- "con queste caratteristiche ..." → aggiungi un LIKE su descrizione/parole_chiave per ogni
+  caratteristica richiesta (es. "27 pollici" → LIKE '%27%').
+- "codice a barre / barcode / ean" → includi la colonna codice_barre nel SELECT.
+
+CONTESTO CONVERSAZIONALE:
+- Se c'è un blocco <precedente>...</precedente> con la domanda precedente, interpreta la
+  nuova domanda come un AFFINAMENTO di quella. Esempi:
+    precedente "mostrami i monitor" + nuova "dammi il più economico"
+      → il monitor col prezzo_vendita più basso (riusa il filtro sui monitor + ORDER BY ... LIMIT 1)
+    precedente "i notebook i7" + nuova "quello da 15 pollici"
+      → aggiungi LIKE '%15%' al filtro dei notebook i7.`;
 
 const SCHEMA_DATI = {
   type: "object",
@@ -209,11 +230,12 @@ function sqlSicuro(sql) {
   return !/\b(DROP|DELETE|UPDATE|INSERT|ALTER|CREATE|ATTACH|DETACH|PRAGMA|VACUUM)\b/.test(u);
 }
 
-async function chiediDatiLlm(domanda) {
+async function chiediDatiLlm(domanda, contesto) {
   const schema = schemaPerLlm();
+  const prec = contesto ? `<precedente>\n${String(contesto).slice(0, 500)}\n</precedente>\n\n` : "";
   const { dati } = await chiediLlm({
     sistema: `${SISTEMA_DATI}\n\nSchema:\n${schema}`,
-    utente: String(domanda).slice(0, 1000),
+    utente: prec + String(domanda).slice(0, 1000),
     formatoJson: { sql: "query SQL SELECT o null", spiegazione: "frase breve in italiano" },
   });
   return dati ?? { sql: null, spiegazione: "Risposta non valida dal modello." };
@@ -374,7 +396,7 @@ http.createServer(async (req, res) => {
     const domanda = String(dati.domanda || "").trim();
     if (!domanda) { invia(res, 400, { errore: "campo 'domanda' mancante" }); return; }
     try {
-      const { sql, spiegazione } = await chiediDatiLlm(domanda);
+      const { sql, spiegazione } = await chiediDatiLlm(domanda, dati.contesto);
       if (!sql) {
         invia(res, 200, { sql: null, spiegazione, colonne: [], righe: [], totale_righe: 0 });
         return;
@@ -474,6 +496,36 @@ http.createServer(async (req, res) => {
     } finally {
       unlink(file).catch(() => {});
     }
+    return;
+  }
+
+  // Etichette prodotto con codice a barre (PDF da stampare):
+  //   GET /api/etichette?classe=&sottoclasse=&q=
+  if (req.method === "GET" && req.url.startsWith("/api/etichette")) {
+    const db = gestDb();
+    if (!db) { invia(res, 503, { errore: "database non disponibile" }); return; }
+    const qp = new URL(req.url, "http://localhost").searchParams;
+    const dove = ["prezzo_vendita IS NOT NULL", "attivo = 1"];
+    const val = [];
+    if (qp.get("classe"))      { dove.push("LOWER(classe) = ?");      val.push(qp.get("classe").toLowerCase()); }
+    if (qp.get("sottoclasse")) { dove.push("LOWER(sottoclasse) = ?"); val.push(qp.get("sottoclasse").toLowerCase()); }
+    if (qp.get("q"))           { dove.push("(LOWER(descrizione) LIKE ? OR LOWER(parole_chiave) LIKE ?)"); const s = `%${qp.get("q").toLowerCase()}%`; val.push(s, s); }
+    let articoli;
+    try {
+      articoli = db.prepare(
+        `SELECT descrizione, prezzo_vendita, aliquota_iva, codice_barre
+         FROM articoli WHERE ${dove.join(" AND ")} ORDER BY classe, sottoclasse, descrizione LIMIT 500`
+      ).all(...val);
+    } catch (e) { console.error(e); invia(res, 500, { errore: "query etichette fallita" }); return; }
+    const file = path.join(tmpdir(), `etichette-${Date.now()}.pdf`);
+    try {
+      await generaEtichettePdf(articoli, file);
+      const buf = await readFile(file);
+      res.writeHead(200, { "Content-Type": "application/pdf", "Content-Disposition": `inline; filename="etichette.pdf"`, "Cache-Control": "no-store" });
+      res.end(buf);
+    } catch (e) {
+      console.error(e); invia(res, 500, "Errore nella generazione delle etichette", "text/plain; charset=utf-8");
+    } finally { unlink(file).catch(() => {}); }
     return;
   }
 

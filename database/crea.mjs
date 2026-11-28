@@ -351,6 +351,11 @@ insCatalogo();
 const totArticoli = db.prepare("SELECT COUNT(*) AS n FROM articoli").get().n;
 console.log(`${ARTICOLI.length} articoli storici + ${nGen} generati = ${totArticoli} articoli totali.`);
 
+// Codici a barre EAN-13 per il negozio
+const { generaCodiciBarre } = await import("../strumenti/barcode.mjs");
+const nBarcode = generaCodiciBarre(db);
+console.log(`${nBarcode} codici a barre EAN-13 generati.`);
+
 // ── Fatture ───────────────────────────────────────────────────────────────────
 // Ogni riga genera 1 fattura con 1 riga.
 // [data, forn_id(1-based), art_id(1-based), qty, prezzo_unit, stato_pag, gg_scadenza]
